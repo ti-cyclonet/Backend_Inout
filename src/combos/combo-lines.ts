@@ -4,6 +4,7 @@ import { EntityManager } from 'typeorm';
 import { Combo } from './entities/combo.entity';
 import { loadComponents, assertSellableComponents } from './combo-components';
 import { choicesText } from '../products/product-choices';
+import { customText } from '../orders/order-custom';
 import { prorate } from './combo-math';
 
 /** Datos del combo que viajan en cada línea de componente de un pedido/venta. */
@@ -118,6 +119,11 @@ const lineTotal = (it: any) =>
  * Agrupa para mostrar (PDF, listados) las líneas de componentes de un combo
  * en una sola línea "Combo X" con lo que incluye; las demás pasan tal cual.
  */
+/** Lo escogido ("Proteínas: Pollo") y las condiciones de la prenda ("Talla: M", "Tela: Lino"). */
+function lineOptions(it: any): string[] {
+  return [...choicesText(it?.choices), ...customText(it?.custom)];
+}
+
 export function groupComboLines(items: any[]): DisplayLine[] {
   const out: DisplayLine[] = [];
   const groups = new Map<string, DisplayLine>();
@@ -129,7 +135,7 @@ export function groupComboLines(items: any[]): DisplayLine[] {
         quantity: Number(it?.quantity) || 0,
         unitPrice: Number(it?.unitPrice) || 0,
         total: lineTotal(it),
-        ...(choicesText(it?.choices).length ? { options: choicesText(it.choices) } : {}),
+        ...(lineOptions(it).length ? { options: lineOptions(it) } : {}),
       });
       continue;
     }

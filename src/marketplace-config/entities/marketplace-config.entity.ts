@@ -71,6 +71,10 @@ export class MarketplaceConfig {
   @Column({ type: 'json', nullable: true })
   reviews: Record<string, any> | null;
 
+  /** Condiciones de compra por prenda: talla, medidas, tela, color e indicaciones (ver orders/order-custom.ts). Null = apagadas. */
+  @Column({ type: 'json', nullable: true })
+  orderCustom: Record<string, any> | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

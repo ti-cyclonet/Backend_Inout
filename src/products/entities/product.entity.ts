@@ -63,6 +63,10 @@ export class Product {
   @Column({ type: 'boolean', nullable: false, default: true })
   blnMarketplaceVisible: boolean;
 
+  /** Video del producto: enlace de YouTube, Vimeo, TikTok o Instagram (common/product-video.ts). */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  strVideoUrl: string | null;
+
   /** Fabricación bajo pedido: se puede pedir sin stock; el faltante queda
    * "por fabricar" en el pedido (ver common/order-stock.ts). */
   @Column({ type: 'boolean', nullable: false, default: false })

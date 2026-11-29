@@ -35,6 +35,7 @@ import {
 } from './order-timing';
 import { FulfillmentResult, resolveDeliveryOptions, resolveFulfillment } from './delivery-options';
 import { choicesExtra, validateLineChoices } from '../products/product-choices';
+import { resolveOrderCustom, validateLineCustom } from './order-custom';
 import { groupComboLines } from '../combos/combo-lines';
 import { computeSaleProfit, SaleProfit } from '../common/sale-profit';
 import { GiftCardsService, StoreCustomer } from './gift-cards/gift-cards.service';
@@ -86,6 +87,27 @@ export class OrdersService {
     createDto.tax = 0;
     createDto.total = priced.subtotal + giftTotal;
     await this.applyLineChoices(createDto);
+    await this.applyLineCustom(createDto);
+  }
+
+  /**
+   * Condiciones de compra por prenda (talla, medidas, tela, color,
+   * indicaciones): se validan contra la configuración de la tienda y quedan
+   * en `custom` de cada línea. Si la tienda no las pide, se descarta lo
+   * enviado. No cambian el precio.
+   */
+  private async applyLineCustom(createDto: CreateMarketplaceOrderDto): Promise<void> {
+    const lines = (createDto.items || []).filter((l: any) => ['product', 'material', 'material_t'].includes(l?.itemType || 'product'));
+    const any = (createDto.items || []).some((l: any) => l?.custom);
+    const settings = any || lines.length
+      ? resolveOrderCustom((await this.marketplaceConfigService.getConfig(createDto.tenantId))?.orderCustom)
+      : null;
+    for (const line of (createDto.items || []) as any[]) {
+      const eligible = lines.includes(line);
+      const custom = eligible && settings ? validateLineCustom(settings, line.custom, line.productName || 'el producto') : null;
+      if (custom) line.custom = custom;
+      else delete line.custom;
+    }
   }
 
   /**

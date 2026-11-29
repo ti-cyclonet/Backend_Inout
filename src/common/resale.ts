@@ -68,5 +68,7 @@ export function mapResaleItem(material: any, itemType: 'material' | 'material_t'
     intProductionLeadMinutes: itemType === 'material_t' ? material.intProductionLeadMinutes ?? null : null,
     categoryId: material.categoryId ?? null,
     images,
+    // Video del material (enlace de YouTube, Vimeo, TikTok o Instagram)
+    strVideoUrl: material.strVideoUrl ?? null,
   };
 }
