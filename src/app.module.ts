@@ -68,6 +68,7 @@ import { DiningModule } from './dining/dining.module';
 import { PaymentReferencesModule } from './payment-references/payment-references.module';
 import { OnlinePaymentsModule } from './online-payments/online-payments.module';
 import { EinvoicingModule } from './einvoicing/einvoicing.module';
+import { BillingProfileModule } from './billing-profile/billing-profile.module';
 import { TenantPaymentAccount } from './online-payments/tenant-payment-account.entity';
 import { DiningTable } from './dining/entities/dining-table.entity';
 import { TableReservation } from './dining/entities/table-reservation.entity';
@@ -113,6 +114,7 @@ import { ProductReview } from './product-reviews/entities/product-review.entity'
     PaymentReferencesModule,
     OnlinePaymentsModule,
     EinvoicingModule,
+    BillingProfileModule,
     CombosModule,
     BarcodesModule,
     PromotionsModule,
