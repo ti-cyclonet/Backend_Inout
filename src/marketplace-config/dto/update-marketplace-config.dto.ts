@@ -6,7 +6,8 @@ export const PALETTE_PATTERN = /^[a-z]{2,20}$/;
 /** Modos de visualización del catálogo (deben coincidir con grid-themes.ts y MENU_VARIANTS del frontend). */
 // La columna admite 10 caracteres: por eso Boutique se guarda como grid-chic.
 // Minorista (comercio minorista): grid-rosa, grid-rojo y grid-azul (mismo diseño, tres paletas).
-export const DISPLAY_MODES = ['grid', 'grid-fresh', 'grid-chic', 'grid-rosa', 'grid-rojo', 'grid-azul', 'menu', 'menu-chalk', 'menu-clean'];
+// Moda (sector moda): grid-moda, catálogo editorial con fotos altas.
+export const DISPLAY_MODES = ['grid', 'grid-fresh', 'grid-chic', 'grid-rosa', 'grid-rojo', 'grid-azul', 'grid-moda', 'menu', 'menu-chalk', 'menu-clean'];
 
 export class UpdateMarketplaceConfigDto {
   @IsString()
@@ -20,7 +21,7 @@ export class UpdateMarketplaceConfigDto {
 
   @IsOptional()
   @IsString()
-  // Tarjetas: grid = Nocturno, grid-fresh = Fresco, grid-chic = Boutique, grid-rosa|rojo|azul = Minorista.
+  // Tarjetas: grid = Nocturno, grid-fresh = Fresco, grid-chic = Boutique, grid-rosa|rojo|azul = Minorista, grid-moda = Moda.
   // Menú: menu = Póster, menu-chalk = Pizarra, menu-clean = Elegante.
   @IsIn(DISPLAY_MODES)
   displayMode?: string;

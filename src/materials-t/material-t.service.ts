@@ -1,3 +1,4 @@
+import { applyVideoUrl } from '../common/product-video';
 import {
     BadRequestException,
     HttpException,
@@ -71,7 +72,8 @@ import {
         const code = await this.generateMaterialTCode(tenantId);
 
         // 2. Subir imágenes a Cloudinary si existen
-        const { images, uploadedFiles, ...materialData } = createMaterialDto as any;
+        applyVideoUrl(createMaterialDto);
+    const { images, uploadedFiles, ...materialData } = createMaterialDto as any;
         const imageUrls = [];
         
         // Handle uploaded files first (from multipart/form-data)
@@ -324,7 +326,8 @@ import {
       await queryRunner.startTransaction();
   
       try {
-        const { composition, images, ...materialData } = updateMaterialDto as any;
+        applyVideoUrl(updateMaterialDto);
+    const { composition, images, ...materialData } = updateMaterialDto as any;
         // Receta con rendimiento: editarla no produce ni descuenta nada (eso va
         // por POST :id/produce). El stock y el costo los mueven la producción y
         // el kardex, no este formulario.

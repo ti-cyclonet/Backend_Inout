@@ -68,6 +68,10 @@ export class Material {
   @Column({ type: 'boolean', nullable: false, default: true })
   blnMarketplaceVisible: boolean;
 
+  /** Video del producto: enlace de YouTube, Vimeo, TikTok o Instagram (common/product-video.ts). */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  strVideoUrl: string | null;
+
   // ── Reventa (redistribución, ej. tiendas de barrio) ──────────────────────
   // El stock (ingQuantity) y el costo (fltPrice) están en strUnitMeasure; la
   // reventa se hace por PRESENTACIÓN (ej. "Bolsa 1 kg" = 1000 g).

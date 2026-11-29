@@ -96,6 +96,12 @@ export class CreateMaterialTDto {
   @IsOptional()
   blnMarketplaceVisible?: boolean;
 
+  /** Enlace del video (YouTube, Vimeo, TikTok o Instagram); '' o null lo quita. Lo normaliza el servicio. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  strVideoUrl?: string | null;
+
   @IsBoolean()
   @IsOptional()
   blnForResale?: boolean;

@@ -47,6 +47,11 @@ export class MarketplaceOrderItemDto {
   @ValidateNested({ each: true })
   @Type(() => OrderLineChoiceDto)
   choices?: OrderLineChoiceDto[];
+
+  /** Condiciones de compra de la prenda (talla, medidas, tela, color, indicaciones). Lo valida el servidor (orders/order-custom.ts). */
+  @IsOptional()
+  @IsObject()
+  custom?: Record<string, any>;
 }
 
 /** Franjas disponibles de un día para lo que hay en el carrito. */

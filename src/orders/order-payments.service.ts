@@ -218,6 +218,8 @@ export class OrderPaymentsService {
         quantity: i.quantity,
         ...(i.itemType === 'gift_card' ? { itemType: 'gift_card' } : {}),
         ...(Array.isArray(i.choices) && i.choices.length ? { choices: i.choices } : {}),
+        // Condiciones de compra de la prenda (talla, medidas, tela, color…)
+        ...(i.custom && typeof i.custom === 'object' ? { custom: i.custom } : {}),
         subtotal: i.subtotal,
         toManufacture: toManufactureOf(i as any),
         // Solo lo necesario para mostrar el combo agrupado y la promoción
