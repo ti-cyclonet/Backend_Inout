@@ -14,6 +14,7 @@ import { MENU_EXTRA_IMAGE_MAX_BYTES, resolveMenuExtras } from './menu-extras';
 import { resolveGiftCardOptions, validateGiftCardOptions } from '../orders/gift-cards/gift-cards';
 import { HOME_THEMES, canEditHomeTheme, isHomeTheme } from './home/home-theme';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
+import { resolveOrderCustom, validateOrderCustomSettings } from '../orders/order-custom';
 
 @Controller('marketplace-config')
 export class MarketplaceConfigController {
@@ -127,6 +128,26 @@ export class MarketplaceConfigController {
 
   /** Programación de pedidos de la tienda (público: la usa el checkout). */
   /** Bonos de regalo de la tienda (público: la tienda muestra si los vende y sus valores). */
+  /** Condiciones de compra por prenda (público: la tienda arma "Personaliza tu prenda" con esto). */
+  @Get(':tenantId/order-custom')
+  async getOrderCustom(@Param('tenantId') tenantId: string) {
+    const config = await this.marketplaceConfigService.getConfig(tenantId);
+    return resolveOrderCustom(config?.orderCustom);
+  }
+
+  @Patch(':tenantId/order-custom')
+  @UseGuards(JwtAuthGuard)
+  async updateOrderCustom(@Param('tenantId') tenantId: string, @Body() body: any, @Request() req) {
+    if (req.user.tenantId !== tenantId) {
+      throw new ForbiddenException('No tienes permisos para modificar este marketplace');
+    }
+    const settings = validateOrderCustomSettings(body);
+    const config = await this.marketplaceConfigService.configFor(tenantId);
+    config.orderCustom = settings as any;
+    await this.marketplaceConfigService.save(config);
+    return settings;
+  }
+
   @Get(':tenantId/gift-cards')
   async getGiftCards(@Param('tenantId') tenantId: string) {
     const config = await this.marketplaceConfigService.getConfig(tenantId);

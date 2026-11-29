@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateMaterialDto } from './dto/create-material.dto';
+import { applyVideoUrl } from '../common/product-video';
 import { UpdateMaterialDto } from './dto/update-material.dto';
 import { Material } from './entities/material.entity';
 import { MaterialImage } from './entities/material-image.entity';
@@ -76,7 +77,8 @@ export class MaterialsService {
       }
 
       // 3. Crear material
-      const { images, ...materialData } = createMaterialDto;
+      applyVideoUrl(createMaterialDto);
+    const { images, ...materialData } = createMaterialDto;
       const material = this.materialRepository.create({
         ...materialData,
         strCode: code,
@@ -267,7 +269,8 @@ export class MaterialsService {
       }
 
       // 2. Actualizar material
-      const { images, ...materialData } = updateMaterialDto;
+      applyVideoUrl(updateMaterialDto);
+    const { images, ...materialData } = updateMaterialDto;
       let material = await this.materialRepository.preload({
         strId: id,
         strTenantId: tenantId,

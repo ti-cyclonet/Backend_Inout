@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { applyVideoUrl } from '../common/product-video';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
 import { Product } from './entities/product.entity';
@@ -50,7 +51,8 @@ export class ProductsService {
 
     try {
       const code = await this.generateProductCode(tenantId);
-      const { composition, compositionTwo, compositionThree, images, categoryId, ...productData } = createDto;
+      applyVideoUrl(createDto);
+    const { composition, compositionTwo, compositionThree, images, categoryId, ...productData } = createDto;
       
       // Si el producto tiene costo y no tiene precio, sugerir precio con su margen
       // (el del producto, el de su categoría o el del período)
@@ -715,7 +717,8 @@ export class ProductsService {
     await queryRunner.startTransaction();
 
     try {
-      const { compositionTwo, compositionThree, images, categoryId, ...productData } = updateDto;
+      applyVideoUrl(updateDto);
+    const { compositionTwo, compositionThree, images, categoryId, ...productData } = updateDto;
 
       const product = await this.productRepository.findOne({
         where: { strId: id, strTenantId: tenantId }
