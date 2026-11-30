@@ -22,10 +22,16 @@ import { GiftCard, GiftCardMovement } from './gift-cards/gift-card.entity';
 import { GiftCardsService } from './gift-cards/gift-cards.service';
 import { GiftCardsController, GiftCardsMarketplaceController } from './gift-cards/gift-cards.controller';
 import { PaymentReferencesModule } from '../payment-references/payment-references.module';
+import { ProductsModule } from '../products/products.module';
+import { SupplierLink } from './supplier-links/supplier-link.entity';
+import { SupplierLinksService } from './supplier-links/supplier-links.service';
+import { SupplierLinksController } from './supplier-links/supplier-links.controller';
+
 
 @Module({
   imports: [PaymentReferencesModule, 
-    TypeOrmModule.forFeature([Order, Product, InventoryMovement, OrderPayment, OrderSettings, GiftCard, GiftCardMovement]),
+    TypeOrmModule.forFeature([Order, Product, InventoryMovement, OrderPayment, OrderSettings, GiftCard, GiftCardMovement, SupplierLink]),
+    ProductsModule,
     UsageCountersModule,
     CreditModule,
     MarketplaceConfigModule,
@@ -34,8 +40,8 @@ import { PaymentReferencesModule } from '../payment-references/payment-reference
     DiningModule,
     TenantBrandingModule,
   ],
-  controllers: [OrdersMarketplaceController, OrdersController, GiftCardsMarketplaceController, GiftCardsController],
-  providers: [OrdersService, OrderPaymentsService, OrderAutomationService, ShotraDeliveryService, GiftCardsService],
+  controllers: [OrdersMarketplaceController, OrdersController, GiftCardsMarketplaceController, GiftCardsController, SupplierLinksController],
+  providers: [OrdersService, OrderPaymentsService, OrderAutomationService, ShotraDeliveryService, GiftCardsService, SupplierLinksService],
   exports: [OrdersService, OrderPaymentsService],
 })
 export class OrdersModule {}

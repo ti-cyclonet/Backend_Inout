@@ -67,6 +67,14 @@ export class Product {
   @Column({ type: 'varchar', length: 300, nullable: true })
   strVideoUrl: string | null;
 
+  /** Taller enlazado que fabrica este producto (orders/supplier-links). Null = lo hace la tienda. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  strSupplierLinkId: string | null;
+
+  /** Producto del taller que se le pide cuando este se vende. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  strSupplierProductId: string | null;
+
   /** Fabricación bajo pedido: se puede pedir sin stock; el faltante queda
    * "por fabricar" en el pedido (ver common/order-stock.ts). */
   @Column({ type: 'boolean', nullable: false, default: false })
