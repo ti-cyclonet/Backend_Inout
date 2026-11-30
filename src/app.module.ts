@@ -87,6 +87,8 @@ import { PlatformSetting } from './marketplace-config/entities/platform-setting.
 import { ProductReviewsModule } from './product-reviews/product-reviews.module';
 import { ProductReview } from './product-reviews/entities/product-review.entity';
 import { SupplierLink } from './orders/supplier-links/supplier-link.entity';
+import { Collection } from './collections/collection.entity';
+import { CollectionsModule } from './collections/collections.module';
 
 @Module({
   imports: [
@@ -101,7 +103,7 @@ import { SupplierLink } from './orders/supplier-links/supplier-link.entity';
       username: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       schema: 'manufacturing',
-      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink],
+      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink, Collection],
       synchronize: true,
       ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
       extra: {
@@ -112,6 +114,7 @@ import { SupplierLink } from './orders/supplier-links/supplier-link.entity';
     TenantBrandingModule,
     BusinessModulesModule,
     DiningModule,
+    CollectionsModule,
     PaymentReferencesModule,
     OnlinePaymentsModule,
     EinvoicingModule,
