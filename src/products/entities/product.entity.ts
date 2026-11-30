@@ -75,6 +75,10 @@ export class Product {
   @Column({ type: 'varchar', length: 36, nullable: true })
   strSupplierProductId: string | null;
 
+  /** Colección por temporada (collections/): fuera de sus fechas no se ve en la tienda en línea. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  strCollectionId: string | null;
+
   /** Fabricación bajo pedido: se puede pedir sin stock; el faltante queda
    * "por fabricar" en el pedido (ver common/order-stock.ts). */
   @Column({ type: 'boolean', nullable: false, default: false })
