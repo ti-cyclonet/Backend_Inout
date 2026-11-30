@@ -45,6 +45,7 @@ import { computeSaleProfit, SaleProfit } from '../common/sale-profit';
 import { GiftCardsService, StoreCustomer } from './gift-cards/gift-cards.service';
 import { depositWithGiftCards, isGiftCardLine } from './gift-cards/gift-cards';
 import { resolveMenuExtras } from '../marketplace-config/menu-extras';
+import { assertCollectionsOrderable } from '../collections/collection-visibility';
 import { orderLeadColumns, orderLeadHours } from '../common/lead-time';
 
 /** Origen (IP / navegador) de la aceptación de términos en el MarketPlace. */
@@ -83,6 +84,8 @@ export class OrdersService {
    * del navegador, que el comprador podía alterar.
    */
   private async priceMarketplaceOrder(createDto: CreateMarketplaceOrderDto): Promise<void> {
+    // Colección por temporada que aún no empieza o ya cerró: no se puede pedir
+    await assertCollectionsOrderable(this.dataSource, createDto.tenantId, createDto.items as any);
     // Bonos de regalo: valor validado contra la tienda, sin stock ni promociones
     const { giftLines, otherItems } = await this.giftCardsService.prepareLines(createDto.tenantId, createDto.items);
     if (giftLines.length && createDto.giftCardIds?.length) {

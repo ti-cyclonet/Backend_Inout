@@ -20,6 +20,7 @@ import { resolveChoiceGroups } from './product-choices';
 import { normalizeMarginPercent } from '../common/pricing-margin';
 import { cleanLabel, nameWithLabel, presentationName } from './product-presentations';
 import { legacyLeadHours } from '../common/lead-time';
+import { applyCollectionVisibility } from '../collections/collection-visibility';
 
 @Injectable()
 export class ProductsService {
@@ -223,7 +224,9 @@ export class ProductsService {
       list.push({ strId: img.strId, strImageUrl: img.strImageUrl });
       byProduct.set(img.strEntityId, list);
     }
-    const data = [...products.map((p) => ({ ...p, itemType: 'product', images: byProduct.get(p.strId) || [] })), ...resale];
+    // Colecciones por temporada: fuera de sus fechas no se ven
+    const visible = await applyCollectionVisibility(this.dataSource, products);
+    const data = [...visible.map((p) => ({ ...p, itemType: 'product', images: byProduct.get(p.strId) || [] })), ...resale];
     return { data, total: data.length };
   }
 
@@ -291,7 +294,7 @@ export class ProductsService {
    * administrativo, que debe ver todo), aquí se excluyen los productos que el
    * tenant marcó como no visibles en su catálogo de venta online. */
   async findMarketplaceCatalog(tenantId: string, page: number = 1, limit: number = 10) {
-    const [products, total] = await this.productRepository.findAndCount({
+    const [rows, total] = await this.productRepository.findAndCount({
       where: { strTenantId: tenantId, blnMarketplaceVisible: true },
       // La categoría (nombre) agrupa las secciones del menú de restaurante
       relations: { category: true },
@@ -299,6 +302,8 @@ export class ProductsService {
       take: limit,
       skip: (page - 1) * limit,
     });
+    // Colecciones por temporada: fuera de sus fechas no se ven
+    const products = await applyCollectionVisibility(this.dataSource, rows);
 
     const productsWithImages = await Promise.all(
       products.map(async (product) => {
