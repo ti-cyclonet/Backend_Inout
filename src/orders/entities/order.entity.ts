@@ -132,7 +132,18 @@ export class Order {
    * negocio). null = pedido anterior a este campo.
    */
   @Column({ type: 'varchar', length: 20, nullable: true })
-  source: 'MARKET' | 'STORE' | 'PANEL' | null;
+  source: 'MARKET' | 'STORE' | 'PANEL' | 'SUPPLIER' | null;
+
+  /**
+   * Tienda: pedidos que InOut le hizo a los talleres enlazados por este pedido
+   * (estado, listo estimado y si ya llegó). Ver supplier-links-rules.ts.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  supplierOrders: Record<string, any>[] | null;
+
+  /** Taller: tienda enlazada y pedido de la tienda que originó este pedido. */
+  @Column({ type: 'jsonb', nullable: true })
+  linkedStore: { linkId: string; storeTenantId: string; storeName: string; orderId: string; orderCode: string } | null;
 
   /** Token del enlace de seguimiento: el comprador (aun invitado) ve su pedido y sube comprobantes. */
   @Column({ type: 'varchar', length: 64, nullable: true, unique: true })

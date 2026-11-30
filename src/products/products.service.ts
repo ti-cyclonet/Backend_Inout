@@ -518,7 +518,12 @@ export class ProductsService {
     return ingredients;
   }
 
-  async createProduction(productionData: any, tenantId: string) {
+  /**
+   * Registra un lote de producción. `options` es solo para uso interno (no
+   * viene del cliente): la tienda que recibe una prenda de su taller enlazado
+   * la registra al precio del taller y sin descontar materiales.
+   */
+  async createProduction(productionData: any, tenantId: string, options: { fixedUnitCost?: number; skipIngredients?: boolean } = {}) {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -579,7 +584,8 @@ export class ProductsService {
         // Si falla obtener overhead, continuar solo con costo directo
       }
 
-      const unitCost = directCost + indirectCostPerUnit;
+      // Prenda del taller enlazado: cuesta lo que cobró el taller
+      const unitCost = options.fixedUnitCost !== undefined ? options.fixedUnitCost : directCost + indirectCostPerUnit;
 
       // Registrar producción con el costo de fabricación
       const production = this.productionRepository.create({
@@ -598,7 +604,7 @@ export class ProductsService {
       await queryRunner.manager.save(product);
 
       // Descontar ingredientes del stock
-      const compositionTwo = await this.compositionTwoRepository.find({
+      const compositionTwo = options.skipIngredients ? [] : await this.compositionTwoRepository.find({
         where: { strProductId: productId },
       });
 
@@ -638,7 +644,7 @@ export class ProductsService {
         );
       }
 
-      const compositionThree = await this.compositionThreeRepository.find({
+      const compositionThree = options.skipIngredients ? [] : await this.compositionThreeRepository.find({
         where: { strProductId: productId },
       });
 

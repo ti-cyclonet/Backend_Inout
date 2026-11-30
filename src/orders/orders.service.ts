@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, HttpException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, Between, In, Not } from 'typeorm';
 import { Order, OrderStatus } from './entities/order.entity';
 import { Product } from '../products/entities/product.entity';
+import { ProductsService } from '../products/products.service';
+import { SupplierLinksService } from './supplier-links/supplier-links.service';
+import { SupplierOrderRef, WORKSHOP_NOT_STARTED, allReceived, planForward } from './supplier-links/supplier-links-rules';
+
 import { InventoryMovement } from '../inventory-movements/entities/inventory-movement.entity';
 import { CreateOrderDto, OrderSlotsQueryDto } from './dto/create-order.dto';
 import { CreateMarketplaceOrderDto, MarketplaceSlotsQueryDto } from './dto/create-marketplace-order.dto';
@@ -67,7 +71,11 @@ export class OrdersService {
     private giftCardsService: GiftCardsService,
     private businessParamsService: BusinessParamsService,
     private dining: DiningService,
+    private supplierLinks: SupplierLinksService,
+    private productsService: ProductsService,
   ) {}
+
+  private readonly supplierLog = new Logger('TallerEnlazado');
 
   /**
    * MarketPlace: el SERVIDOR pone el precio de cada línea (precio normal y
@@ -988,6 +996,12 @@ export class OrdersService {
       );
     }
 
+    // Tienda con taller enlazado: al pasar a En producción se le pide al taller
+    // lo que falta por fabricar (si falla, el cambio de estado no se hace)
+    if (newStatus === OrderStatus.IN_PRODUCTION && !order.linkedStore && !(order.supplierOrders || []).length) {
+      await this.forwardToWorkshops(order);
+    }
+
     // Listo: lo que estaba por fabricar ya debe estar en stock (lote de producción)
     if (newStatus === OrderStatus.READY && (order.items || []).some((i) => toManufactureOf(i as any) > 0)) {
       order.items = await this.dataSource.transaction((manager) => reserveManufactured(manager, tenantId, order.items));
@@ -1116,7 +1130,166 @@ export class OrdersService {
       await this.dataSource.transaction((m) => this.giftCardsService.activateForOrder(m, updatedOrder));
     }
 
+    // Taller enlazado: el pedido de la tienda refleja el estado del taller; al
+    // entregar, el stock entra a la tienda y su pedido pasa a Listo
+    if (updatedOrder.linkedStore && previousStatus !== newStatus) {
+      await this.syncToStore(updatedOrder).catch((e) => this.supplierLog.error(`Sincronizar ${updatedOrder.orderCode} con la tienda: ${(e as Error).message}`));
+    }
+    // La tienda canceló: se cancela lo que el taller aún no empezó
+    if (newStatus === OrderStatus.CANCELLED && (updatedOrder.supplierOrders || []).length) {
+      await this.cancelWorkshopOrders(updatedOrder, cancellationReason).catch((e) => this.supplierLog.error(`Cancelar en el taller ${updatedOrder.orderCode}: ${(e as Error).message}`));
+    }
+
     return { message: 'Estado actualizado exitosamente', order: updatedOrder, ...(invoicedProfit ? { profit: invoicedProfit } : {}) };
+  }
+
+  // ═══════ Taller enlazado (orders/supplier-links) ═══════
+
+  /** Listo estimado de un pedido según la cola de producción de su negocio. */
+  private async workshopEstimate(tenantId: string, orderId: string): Promise<string | null> {
+    try {
+      const q = await this.getQueue(tenantId);
+      const o = q.orders.find((x) => x.orderId === orderId);
+      return o?.estimatedReadyAt ? new Date(o.estimatedReadyAt).toISOString() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** El cliente de la tienda ve el listo estimado más tardío de sus talleres. */
+  private applySupplierEta(order: Order, refs: SupplierOrderRef[]): void {
+    const pending = refs.filter((r) => !r.received && r.status !== OrderStatus.CANCELLED && r.estimatedReadyAt);
+    if (!pending.length) return;
+    order.estimatedReadyAt = new Date(Math.max(...pending.map((r) => new Date(r.estimatedReadyAt!).getTime())));
+  }
+
+  /**
+   * Tienda → taller: crea en cada taller enlazado un pedido confirmado con lo
+   * que falta por fabricar de sus productos (con talla, medidas, tela…), al
+   * precio del taller. Si algo falla se deshace lo creado y se avisa.
+   */
+  private async forwardToWorkshops(order: Order): Promise<void> {
+    const lines = (order.items || []) as any[];
+    const ids = [...new Set(lines.map((l) => l?.productId).filter(Boolean))];
+    if (!ids.length) return;
+    let products: Product[] = [];
+    try {
+      products = await this.productRepository.find({
+        where: { strId: In(ids), strTenantId: order.tenantId },
+        select: ['strId', 'strSupplierLinkId', 'strSupplierProductId'],
+      });
+    } catch {
+      return;
+    }
+    const plan = planForward(lines, products as any);
+    if (!plan.size) return;
+
+    const created: { tenantId: string; id: string }[] = [];
+    const refs: SupplierOrderRef[] = [];
+    try {
+      for (const [linkId, wanted] of plan) {
+        const link = await this.supplierLinks.activeForStore(linkId, order.tenantId);
+        const workshopTenantId = link.workshopTenantId!;
+        const workshopProducts = await this.productRepository.find({
+          where: { strId: In(wanted.map((l) => l.workshopProductId)), strTenantId: workshopTenantId },
+        });
+        const byId = new Map(workshopProducts.map((p) => [p.strId, p]));
+        const items = wanted.map((l) => {
+          const wp = byId.get(l.workshopProductId);
+          if (!wp) {
+            throw new BadRequestException(`El producto que fabrica "${l.storeProductName}" ya no existe en el taller ${link.workshopName || ''}. Revisa el enlace del producto.`);
+          }
+          const price = Number(wp.fltPrice) || 0;
+          return {
+            productId: wp.strId, productName: wp.strName, itemType: 'product', quantity: l.quantity,
+            unitPrice: price, subtotal: price * l.quantity, ...(l.custom ? { custom: l.custom } : {}),
+          };
+        });
+        const storeName = link.storeName || (await this.supplierLinks.businessName(order.tenantId));
+        const res = await this.create({
+          customerName: `${storeName} (tienda enlazada)`,
+          items,
+          notes: `Pedido de la tienda enlazada ${storeName} · ${order.orderCode}. Se entrega a la tienda.`,
+          subtotal: items.reduce((s, i) => s + i.subtotal, 0),
+          discount: 0,
+        } as any, workshopTenantId);
+        const draft = res.order;
+        created.push({ tenantId: workshopTenantId, id: draft.id });
+        draft.source = 'SUPPLIER';
+        draft.linkedStore = { linkId, storeTenantId: order.tenantId, storeName, orderId: order.id, orderCode: order.orderCode };
+        await this.orderRepository.save(draft);
+        // Confirmado en el taller: reserva lo que tenga y deja por fabricar el resto
+        const confirmed = (await this.updateStatus(draft.id, workshopTenantId, OrderStatus.CONFIRMED)).order;
+        refs.push({
+          linkId,
+          workshopTenantId,
+          workshopName: link.workshopName || 'Taller',
+          orderId: confirmed.id,
+          orderCode: confirmed.orderCode,
+          status: confirmed.status,
+          estimatedReadyAt: await this.workshopEstimate(workshopTenantId, confirmed.id),
+          lines: wanted.map((l, i) => ({ storeProductId: l.storeProductId, quantity: l.quantity, unitCost: items[i].unitPrice })),
+          received: false,
+        });
+      }
+    } catch (e) {
+      for (const c of created) await this.orderRepository.delete({ id: c.id, tenantId: c.tenantId }).catch(() => undefined);
+      if (e instanceof HttpException) throw e;
+      throw new BadRequestException(`No se pudo enviar el pedido al taller: ${(e as Error).message}`);
+    }
+    order.supplierOrders = refs as any;
+    this.applySupplierEta(order, refs);
+  }
+
+  /**
+   * Taller → tienda: el pedido de la tienda refleja el estado y el listo
+   * estimado del taller. Al entregarlo el taller, entra el stock a la tienda
+   * (lote al precio del taller, sin descontar materiales) y, si ya llegó todo,
+   * el pedido de la tienda pasa a Listo.
+   */
+  private async syncToStore(workshopOrder: Order): Promise<void> {
+    const link = workshopOrder.linkedStore;
+    if (!link) return;
+    const store = await this.orderRepository.findOne({ where: { id: link.orderId, tenantId: link.storeTenantId } });
+    if (!store) return;
+    const refs = ((store.supplierOrders || []) as SupplierOrderRef[]).map((r) => ({ ...r }));
+    const ref = refs.find((r) => r.orderId === workshopOrder.id);
+    if (!ref) return;
+    ref.status = workshopOrder.status;
+    ref.estimatedReadyAt = (await this.workshopEstimate(workshopOrder.tenantId, workshopOrder.id)) ?? ref.estimatedReadyAt;
+    if (workshopOrder.status === OrderStatus.CANCELLED) ref.cancellationReason = workshopOrder.cancellationReason || null;
+    let receivedNow = false;
+    if (workshopOrder.status === OrderStatus.DELIVERED && !ref.received) {
+      for (const l of ref.lines) {
+        await this.productsService.createProduction(
+          { productId: l.storeProductId, date: new Date(), quantity: l.quantity },
+          link.storeTenantId,
+          { fixedUnitCost: Number(l.unitCost) || 0, skipIngredients: true },
+        );
+      }
+      ref.received = true;
+      receivedNow = true;
+    }
+    store.supplierOrders = refs as any;
+    this.applySupplierEta(store, refs);
+    await this.orderRepository.save(store);
+    if (receivedNow && allReceived(refs) && store.status === OrderStatus.IN_PRODUCTION) {
+      await this.updateStatus(store.id, store.tenantId, OrderStatus.READY, undefined, {}, { system: true });
+    }
+  }
+
+  /** La tienda canceló: el taller cancela lo que no ha empezado; si ya empezó, queda una nota. */
+  private async cancelWorkshopOrders(store: Order, reason: string): Promise<void> {
+    for (const ref of (store.supplierOrders || []) as SupplierOrderRef[]) {
+      const w = await this.orderRepository.findOne({ where: { id: ref.orderId, tenantId: ref.workshopTenantId } });
+      if (!w || w.status === OrderStatus.CANCELLED) continue;
+      if (WORKSHOP_NOT_STARTED.includes(w.status)) {
+        await this.updateStatus(w.id, w.tenantId, OrderStatus.CANCELLED, `La tienda enlazada canceló su pedido ${store.orderCode}: ${reason}`.slice(0, 480), {}, { system: true });
+      } else {
+        w.notes = `${w.notes || ''}\n⚠ La tienda canceló su pedido ${store.orderCode} (${reason}). Coordina con ella esta prenda.`.trim();
+        await this.orderRepository.save(w);
+      }
+    }
   }
 
   async update(id: string, tenantId: string, updateDto: Partial<CreateOrderDto>) {
