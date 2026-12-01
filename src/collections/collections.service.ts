@@ -172,7 +172,9 @@ export class CollectionsService {
         stock,
         unitsSold: Math.round(s.units),
         revenue: Math.round(s.revenue),
-        soldOut: stock <= 0 && s.units > 0,
+        // Lo bajo pedido no se agota: se fabrica cuando lo piden (su stock suele ser 0)
+        madeToOrder: !!p.blnMadeToOrder,
+        soldOut: !p.blnMadeToOrder && stock <= 0 && s.units > 0,
       };
     });
     return {
@@ -181,7 +183,7 @@ export class CollectionsService {
         products: rows.length,
         unitsSold: rows.reduce((a, r) => a + r.unitsSold, 0),
         revenue: rows.reduce((a, r) => a + r.revenue, 0),
-        stockLeft: rows.reduce((a, r) => a + Math.max(0, r.stock), 0),
+        stockLeft: rows.reduce((a, r) => a + (r.madeToOrder ? 0 : Math.max(0, r.stock)), 0),
         soldOut: rows.filter((r) => r.soldOut).length,
       },
       rows,
