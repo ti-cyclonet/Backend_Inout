@@ -9,6 +9,7 @@ import { OrdersModule } from '../orders/orders.module';
 import { TenantPaymentAccount } from './tenant-payment-account.entity';
 import { MercadoPagoClient } from './mercadopago.client';
 import { OnlinePaymentsService } from './online-payments.service';
+import { PlatformCommissionSource } from './platform-commission.source';
 
 /** Pagos en línea del negocio: estado, aviso de disponibilidad y conexión de su cuenta de Mercado Pago. */
 @Controller('online-payments')
@@ -96,7 +97,7 @@ export class OnlinePaymentsPublicController {
 @Module({
   imports: [TypeOrmModule.forFeature([TenantPaymentAccount]), OrdersModule],
   controllers: [OnlinePaymentsController, OnlinePaymentsPublicController],
-  providers: [OnlinePaymentsService, MercadoPagoClient],
+  providers: [OnlinePaymentsService, MercadoPagoClient, PlatformCommissionSource],
   exports: [OnlinePaymentsService],
 })
 export class OnlinePaymentsModule {}
