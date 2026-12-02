@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   OnApplicationBootstrap,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not, Repository } from 'typeorm';
 import { TenantPaymentAccount } from './tenant-payment-account.entity';
 import { MercadoPagoClient } from './mercadopago.client';
+import { PlatformCommissionSource } from './platform-commission.source';
 import {
   MercadoPagoConfig,
   commissionFor,
@@ -63,6 +65,8 @@ export class OnlinePaymentsService implements OnApplicationBootstrap {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly mp: MercadoPagoClient,
     private readonly orderPayments: OrderPaymentsService,
+    // Comisión por periodo desde Authoriza; sin ella (tests), el porcentaje del .env.
+    @Optional() private readonly commission?: PlatformCommissionSource,
   ) {}
 
   /** Se lee en cada uso: encender los pagos solo exige cambiar el .env y reiniciar. */
@@ -90,7 +94,7 @@ export class OnlinePaymentsService implements OnApplicationBootstrap {
       available: isAvailable(c),
       provider: 'MERCADOPAGO',
       message: isAvailable(c) ? null : NOT_AVAILABLE_MESSAGE,
-      commissionPercent: c.commissionPercent,
+      commissionPercent: this.commission ? await this.commission.percent(c.commissionPercent) : c.commissionPercent,
       account: {
         status: acc?.status && acc.status !== 'NONE' ? acc.status : 'NOT_CONNECTED',
         connected,
@@ -219,7 +223,7 @@ export class OnlinePaymentsService implements OnApplicationBootstrap {
     const pref = await this.mp.createPreference(c, accessToken, {
       items: [{ id: order.id, title: `Pedido ${order.orderCode || ''}`.trim(), quantity: 1, unit_price: amount, currency_id: 'COP' }],
       external_reference: orderReference(order.tenantId, order.id),
-      marketplace_fee: commissionFor(amount, c.commissionPercent),
+      marketplace_fee: this.commission ? await this.commission.fee(amount, c.commissionPercent) : commissionFor(amount, c.commissionPercent),
       notification_url: `${c.publicApiUrl}/online-payments/mercadopago/webhook?t=${encodeURIComponent(order.tenantId)}`,
       back_urls: { success: `${trackUrl}?pago=ok`, pending: `${trackUrl}?pago=pendiente`, failure: `${trackUrl}?pago=error` },
       auto_return: 'approved',

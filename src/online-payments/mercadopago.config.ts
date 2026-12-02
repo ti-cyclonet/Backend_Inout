@@ -19,7 +19,7 @@ export interface MercadoPagoConfig {
   publicApiUrl: string;
   /** URL de InOut (frontend), para volver después de conectar o de pagar. */
   appUrl: string;
-  /** Comisión de CycloNet por pago aprobado, en %. */
+  /** Comisión de CycloNet por pago aprobado, en %: respaldo si Authoriza no responde (ver PlatformCommissionSource). */
   commissionPercent: number;
   /** Clave para cifrar los tokens de cada negocio en la base de datos. */
   tokensKey: string;
@@ -64,6 +64,34 @@ export const isAvailable = (c: MercadoPagoConfig) => missingConfig(c).length ===
 /** Comisión de CycloNet (marketplace_fee) en pesos enteros. */
 export function commissionFor(amount: number, percent: number): number {
   return Math.max(0, Math.round((Number(amount) || 0) * (percent / 100)));
+}
+
+/** Tramo de comisión del esquema de Authoriza (Configuración → Comisiones). */
+export interface CommissionTier {
+  planKey: string;
+  minAmount: number;
+  maxAmount: number | null;
+  ratePercent: number;
+  minFee: number;
+  maxFee: number | null;
+  priority: number;
+}
+
+/**
+ * Comisión de CycloNet con los tramos del esquema vigente (plan DEFAULT):
+ * tasa × monto con piso y tope, en pesos enteros. null si ningún tramo aplica.
+ */
+export function feeFromTiers(amount: number, tiers: CommissionTier[]): { ratePercent: number; fee: number } | null {
+  const value = Number(amount) || 0;
+  if (value <= 0) return null;
+  const tier = tiers
+    .filter((t) => t.planKey === 'DEFAULT' && value >= t.minAmount && (t.maxAmount == null || value <= t.maxAmount))
+    .sort((a, b) => b.priority - a.priority)[0];
+  if (!tier) return null;
+  let fee = (value * tier.ratePercent) / 100;
+  fee = Math.max(fee, tier.minFee);
+  if (tier.maxFee != null) fee = Math.min(fee, tier.maxFee);
+  return { ratePercent: tier.ratePercent, fee: Math.max(0, Math.round(Math.min(fee, value))) };
 }
 
 // ── Tokens de cada negocio: cifrados (AES-256-GCM) en la base de datos ──
