@@ -4,6 +4,7 @@ import {
   commissionFor,
   decryptToken,
   encryptToken,
+  feeFromTiers,
   missingConfig,
   orderReference,
   parseOrderReference,
@@ -14,6 +15,7 @@ import {
 } from './mercadopago.config';
 import { NOT_AVAILABLE_MESSAGE, OnlinePaymentsService, amountToPayOnline } from './online-payments.service';
 import { OrderStatus } from '../orders/entities/order.entity';
+import { PlatformCommissionSource, currentPeriod } from './platform-commission.source';
 
 const KEY = 'k'.repeat(40);
 const ENV_ON = {
@@ -167,5 +169,40 @@ describe('Pagos en línea · servicio', () => {
     expect(orderPayments.registerOnlinePayment).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', orderId, amount: 45_900, providerReference: 'MP-987' }));
     await expect(service.handleWebhook({ tenantId: 't1', signature: 'ts=1,v1=malo', requestId: 'r1', query: { 'data.id': '987' }, body: { type: 'payment', data: { id: '987' } } }))
       .rejects.toBeInstanceOf(UnauthorizedException);
+  });
+});
+
+describe('Pagos en línea · comisión desde Authoriza', () => {
+  const tier = { planKey: 'DEFAULT', minAmount: 0, maxAmount: null, ratePercent: 1.5, minFee: 100, maxFee: 5_000, priority: 0 };
+  const realFetch = global.fetch;
+  afterEach(() => { global.fetch = realFetch; });
+
+  it('calcula con los tramos: tasa, piso y tope', () => {
+    expect(feeFromTiers(45_900, [tier])).toEqual({ ratePercent: 1.5, fee: 689 });
+    expect(feeFromTiers(2_000, [tier])).toEqual({ ratePercent: 1.5, fee: 100 });
+    expect(feeFromTiers(1_000_000, [tier])).toEqual({ ratePercent: 1.5, fee: 5_000 });
+    expect(feeFromTiers(0, [tier])).toBeNull();
+    expect(feeFromTiers(45_900, [{ ...tier, planKey: 'FREE' }])).toBeNull();
+  });
+
+  it('pide el esquema del mes a Authoriza una vez y lo guarda en caché', async () => {
+    const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({ tiers: [tier] }) }));
+    global.fetch = fetchMock as any;
+    const source = new PlatformCommissionSource();
+    expect(await source.fee(45_900, 1)).toBe(689);
+    expect(await source.percent(1)).toBe(1.5);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String((fetchMock.mock.calls[0] as any[])[0])).toContain(`application=INOUT&period=${currentPeriod()}`);
+  });
+
+  it('si Authoriza no responde, usa el porcentaje de respaldo', async () => {
+    global.fetch = jest.fn(async () => { throw new Error('ECONNREFUSED'); }) as any;
+    const source = new PlatformCommissionSource();
+    expect(await source.fee(45_900, 1)).toBe(459);
+    expect(await source.percent(1)).toBe(1);
+  });
+
+  it('mes en hora de Colombia', () => {
+    expect(currentPeriod(new Date('2027-01-01T03:00:00Z'))).toBe('2026-12');
   });
 });
