@@ -1,11 +1,14 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import { installAuthorizaInternalKey } from './common/authoriza-internal-key';
 import * as express from 'express';
 import { DataSource } from 'typeorm';
 import { Client } from 'pg';
 
 async function bootstrap() {
+  // Toda llamada a Authoriza lleva la clave interna (Authoriza exige sesión o clave).
+  installAuthorizaInternalKey();
   // Crear schema manufacturing antes de inicializar la app
   try {
     const client = new Client({
