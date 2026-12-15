@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Order, OrderStatus } from './entities/order.entity';
+import { CashService } from '../cash/cash.service';
 import { OrderPayment, PAYMENT_METHODS } from './entities/order-payment.entity';
 import { balanceDue, computePaymentStatus } from './payment-plans';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
@@ -40,6 +41,8 @@ export interface PaymentInput {
   method: string;
   reference?: string;
   notes?: string;
+  /** Medio configurado por el negocio (solo en los pagos que registra el negocio). */
+  paymentMethodId?: string;
 }
 
 /**
@@ -59,6 +62,7 @@ export class OrderPaymentsService {
     private readonly giftCardsService: GiftCardsService,
     private readonly dining: DiningService,
     private readonly refs: PaymentReferencesService,
+    private readonly cash: CashService,
   ) {}
 
   /**
@@ -104,13 +108,18 @@ export class OrderPaymentsService {
     return this.dataSource.transaction(async (manager) => {
       const order = await this.lockOrder(manager, { id: orderId, tenantId });
       const amount = this.validateInput(order, input);
-      await this.refs.assertUnused(tenantId, input.reference, [], manager);
+      // Medio configurado (valida que esté activo y el n° de aprobación si lo pide)
+      const resolved = await this.cash.resolvePayment(tenantId, input.method, input.paymentMethodId, input.reference, manager);
+      await this.refs.assertUnused(tenantId, resolved.reference || undefined, [], manager);
       const payment = await manager.save(manager.create(OrderPayment, {
         tenantId,
         orderId,
         amount,
-        method: input.method as any,
-        reference: input.reference?.trim().slice(0, 100) || null,
+        method: resolved.kind as any,
+        paymentMethodId: resolved.methodId,
+        // Cobrado en el local: queda en la caja abierta de quien lo registra
+        cashSessionId: await this.cash.resolveSessionId(tenantId, actorId, manager),
+        reference: resolved.reference?.slice(0, 100) || null,
         notes: input.notes?.trim().slice(0, 1000) || null,
         source: 'NEGOCIO',
         status: 'VERIFICADO',

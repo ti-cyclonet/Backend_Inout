@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested, IsUUID } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS } from '../../credit/entities/receivable-payment.entity';
 
@@ -9,6 +9,16 @@ export class SalePaymentPartDto {
 
   @IsNumber()
   amount: number;
+
+  /** Medio configurado por el negocio (si se eligió uno). */
+  @IsOptional()
+  @IsUUID()
+  methodId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  reference?: string;
 }
 
 export class CreateSaleDto {
@@ -63,6 +73,17 @@ export class CreateSaleDto {
   @IsOptional()
   @IsIn(PAYMENT_METHODS as unknown as string[])
   paymentMethod?: string;
+
+  /** Medio configurado del pago de un solo medio (su tipo manda sobre paymentMethod). */
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
+
+  /** N° de aprobación o referencia del pago de un solo medio. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  paymentReference?: string;
 
   /** Pago de contado dividido en varios medios (ej. efectivo + transferencia). */
   @IsOptional()

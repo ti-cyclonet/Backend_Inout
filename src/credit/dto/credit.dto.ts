@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, IsDateString } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, IsDateString, IsUUID } from 'class-validator';
 import { PAYMENT_METHODS } from '../entities/receivable-payment.entity';
 
 export class CreateCreditRequestDto {
@@ -89,6 +89,11 @@ export class RegisterPaymentDto {
 
   @IsIn(PAYMENT_METHODS as unknown as string[])
   method: string;
+
+  /** Medio configurado por el negocio (su tipo manda sobre method). */
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
 
   @IsOptional()
   @IsString()

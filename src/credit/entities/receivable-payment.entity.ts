@@ -34,6 +34,14 @@ export class ReceivablePayment {
   @Column({ type: 'varchar', length: 100, nullable: true })
   reference: string | null;
 
+  /** Medio de pago configurado (cash/payment_methods), si se eligió uno. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  paymentMethodId: string | null;
+
+  /** Caja (cash_sessions) en la que quedó el cobro. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  cashSessionId: string | null;
+
   @Column({ type: 'date' })
   paymentDate: string;
 

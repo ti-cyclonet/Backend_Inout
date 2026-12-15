@@ -23,6 +23,18 @@ describe('normalizeSplitPayments', () => {
       .toEqual([{ method: 'TARJETA', amount: 5000 }, { method: 'NEQUI', amount: 10500 }]);
   });
 
+  it('dos datáfonos del mismo tipo son medios distintos; el mismo medio se suma', () => {
+    const parts = normalizeSplitPayments([
+      { method: 'TARJETA', amount: 10000, methodId: 'dat-1', methodName: 'Datáfono 1', reference: '123' },
+      { method: 'TARJETA', amount: 5000, methodId: 'dat-2', methodName: 'Datáfono 2' },
+      { method: 'TARJETA', amount: 1000, methodId: 'dat-1' },
+    ], 16000)!;
+    expect(parts).toEqual([
+      { method: 'TARJETA', amount: 11000, methodId: 'dat-1', methodName: 'Datáfono 1', reference: '123' },
+      { method: 'TARJETA', amount: 5000, methodId: 'dat-2', methodName: 'Datáfono 2' },
+    ]);
+  });
+
   it('rechaza medios no válidos, valores en cero, demasiadas partes o una diferencia imposible', () => {
     expect(() => normalizeSplitPayments([{ method: 'BITCOIN', amount: 1 }, { method: 'EFECTIVO', amount: 1 }], 2)).toThrow(BadRequestException);
     expect(() => normalizeSplitPayments([{ method: 'EFECTIVO', amount: 0 }, { method: 'NEQUI', amount: 5 }], 5)).toThrow(BadRequestException);

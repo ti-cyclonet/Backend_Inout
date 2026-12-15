@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsOptional, IsPositive, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsPositive, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS } from '../entities/order-payment.entity';
 
@@ -11,6 +11,11 @@ export class OrderPaymentDto {
 
   @IsIn(PAYMENT_METHODS as unknown as string[])
   method: string;
+
+  /** Medio configurado por el negocio (su tipo manda sobre method). */
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
 
   @IsOptional()
   @IsString()

@@ -16,6 +16,7 @@ import { expandComboLines } from '../combos/combo-lines';
 import { PricingService } from '../promotions/pricing.service';
 import { computeSaleProfit } from '../common/sale-profit';
 import { MIXED_METHOD, normalizeSplitPayments } from './split-payments';
+import { CashService, ResolvedPayment } from '../cash/cash.service';
 
 @Injectable()
 export class SalesService {
@@ -36,6 +37,7 @@ export class SalesService {
     private businessParamsService: BusinessParamsService,
     private creditService: CreditService,
     private pricingService: PricingService,
+    private cashService: CashService,
     @Optional() private einvoicing?: EinvoicingService,
   ) {}
 
@@ -93,7 +95,8 @@ export class SalesService {
 
   static readonly MAX_BACKDATE_DAYS = 60;
 
-  async create(createDto: CreateSaleDto, tenantId: string) {
+  /** `userId`: quien registra la venta (la venta queda en su caja abierta). */
+  async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null) {
     createDto.dtmDate = this.saleDay(createDto.dtmDate);
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -178,8 +181,23 @@ export class SalesService {
       // Ganancia de la venta (con el costo de lo vendido en este momento)
       const profit = computeSaleProfit(resolved, { total, tax });
 
+      // Medios configurados por el negocio: se validan y mandan su tipo base
+      let single: ResolvedPayment | null = null;
+      let rawParts: any[] | undefined = createDto.payments;
+      if (createDto.paymentType !== 'CREDITO') {
+        if (Array.isArray(rawParts) && rawParts.length >= 2) {
+          rawParts = await Promise.all(rawParts.map(async (p) => {
+            const r = await this.cashService.resolvePayment(tenantId, p.method, p.methodId, p.reference, queryRunner.manager);
+            return { ...p, method: r.kind, methodId: r.methodId, methodName: r.methodName, reference: r.reference };
+          }));
+        } else {
+          single = await this.cashService.resolvePayment(tenantId, createDto.paymentMethod || 'EFECTIVO', createDto.paymentMethodId, createDto.paymentReference, queryRunner.manager);
+        }
+      }
       // Contado en varios medios (efectivo + transferencia…)
-      const split = createDto.paymentType === 'CREDITO' ? null : normalizeSplitPayments(createDto.payments, total);
+      const split = createDto.paymentType === 'CREDITO' ? null : normalizeSplitPayments(rawParts, total);
+      // Caja abierta de quien vende (o la única abierta del negocio)
+      const cashSessionId = await this.cashService.resolveSessionId(tenantId, userId, queryRunner.manager);
 
       const sale = this.saleRepository.create({
         strTenantId: tenantId,
@@ -196,8 +214,11 @@ export class SalesService {
         discount: discount || 0,
         total: total,
         paymentType: createDto.paymentType === 'CREDITO' ? 'CREDITO' : 'CONTADO',
-        paymentMethod: createDto.paymentType === 'CREDITO' ? null : split ? MIXED_METHOD : (createDto.paymentMethod || 'EFECTIVO'),
+        paymentMethod: createDto.paymentType === 'CREDITO' ? null : split ? MIXED_METHOD : (single?.kind || 'EFECTIVO'),
         payments: split,
+        strPaymentMethodId: split ? null : single?.methodId || null,
+        strPaymentReference: split ? null : single?.reference || null,
+        strCashSessionId: cashSessionId,
         profit: profit.profit,
       });
       const savedSale = await queryRunner.manager.save(sale);

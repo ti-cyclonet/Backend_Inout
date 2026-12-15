@@ -18,7 +18,7 @@ function setup(sale: any, outs: any[]) {
   };
   const credit = { voidReceivableForSource: jest.fn(async () => null) };
   const dataSource: any = { transaction: (fn: any) => fn(manager) };
-  const service = new SalesService(null as any, null as any, null as any, null as any, null as any, null as any, dataSource, null as any, credit as any, null as any);
+  const service = new SalesService(null as any, null as any, null as any, null as any, null as any, null as any, dataSource, null as any, credit as any, null as any, null as any);
   return { service, saved, stockUpdates, credit };
 }
 
