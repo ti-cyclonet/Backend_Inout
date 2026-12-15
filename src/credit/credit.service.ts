@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
@@ -6,6 +6,7 @@ import { CreditAccount, CreditRequestStatus } from './entities/credit-account.en
 import { Receivable, ReceivableStatus } from './entities/receivable.entity';
 import { ReceivablePayment } from './entities/receivable-payment.entity';
 import { CreditSettings } from './entities/credit-settings.entity';
+import { CashService } from '../cash/cash.service';
 import {
   AssignCreditLimitDto, CreateCreditRequestDto, DecideCreditDto, MarketplaceCreditRequestDto, RegisterPaymentDto,
   SuspendCreditDto, UpdateCreditSettingsDto, ValidateCreditDto, VoidReceivableDto,
@@ -61,6 +62,7 @@ export class CreditService {
     @InjectRepository(CreditSettings) private readonly settingsRepo: Repository<CreditSettings>,
     private readonly dataSource: DataSource,
     private readonly refs: PaymentReferencesService,
+    @Optional() private readonly cash?: CashService,
   ) {}
 
   // ═══════════════════════ Configuración (mora y recordatorios) ═══════════════════════
@@ -441,15 +443,23 @@ export class CreditService {
       const interestPortion = round2(Math.min(amount, pendingInterest));
       const capitalPortion = round2(amount - interestPortion);
 
-      await this.refs.assertUnused(tenantId, dto.reference, fromVoucherId ? [{ source: 'COMPROBANTE_CARTERA', id: fromVoucherId }] : [], manager);
+      // Medio configurado (valida que esté activo y el n° de aprobación si lo pide)
+      const resolved = this.cash
+        ? await this.cash.resolvePayment(tenantId, dto.method, dto.paymentMethodId, dto.reference, manager)
+        : { kind: dto.method, methodId: null, reference: dto.reference?.trim() || null };
+      await this.refs.assertUnused(tenantId, resolved.reference || undefined, fromVoucherId ? [{ source: 'COMPROBANTE_CARTERA', id: fromVoucherId }] : [], manager);
+      // Abono recibido en el local (no el comprobante que subió el cliente): queda en la caja abierta
+      const cashSessionId = this.cash && !fromVoucherId ? await this.cash.resolveSessionId(tenantId, actor?.id, manager) : null;
       const payment = await manager.save(ReceivablePayment, manager.create(ReceivablePayment, {
         tenantId,
         receivableId: r.id,
         amount,
         interestPortion,
         capitalPortion,
-        method: dto.method as any,
-        reference: dto.reference?.trim() || null,
+        method: resolved.kind as any,
+        paymentMethodId: resolved.methodId,
+        cashSessionId,
+        reference: resolved.reference,
         paymentDate,
         notes: dto.notes?.trim() || null,
         createdByUserId: actor?.id || null,

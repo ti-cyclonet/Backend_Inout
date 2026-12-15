@@ -47,10 +47,10 @@ export class SalesController {
   @CheckLimit('nVentas')
   @UseInterceptors(UsageWarningInterceptor)
   @Roles('admin', 'operator')
-  async create(@Body() createDto: CreateSaleDto, @GetTenantId() tenantId: string) {
+  async create(@Body() createDto: CreateSaleDto, @GetTenantId() tenantId: string, @Req() req: Request) {
     // Vender a crédito requiere la función del plan
     if (createDto.paymentType === 'CREDITO') await this.limits.assertFeature(tenantId, 'fCredito');
-    return this.salesService.create(createDto, tenantId);
+    return this.salesService.create(createDto, tenantId, (req.user as any)?.id || null);
   }
 
   /** ?anuladas=1 incluye las ventas anuladas (solo la lista de ventas las muestra). */

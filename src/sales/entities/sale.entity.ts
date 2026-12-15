@@ -55,7 +55,7 @@ export class Sale {
 
   /** Pago de contado dividido en varios medios (paymentMethod = 'MIXTO'); null si fue uno solo. */
   @Column({ type: 'jsonb', nullable: true })
-  payments: { method: string; amount: number }[] | null;
+  payments: { method: string; amount: number; methodId?: string | null; methodName?: string | null; reference?: string | null }[] | null;
 
   /** Foto del volante del datáfono o del comprobante de la transferencia (opcional). */
   @Column({ type: 'varchar', length: 500, nullable: true })
@@ -64,6 +64,14 @@ export class Sale {
   /** N° de aprobación o referencia del pago (opcional). */
   @Column({ type: 'varchar', length: 100, nullable: true })
   strPaymentReference: string | null;
+
+  /** Medio de pago configurado (cash/payment_methods) de un pago de un solo medio. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  strPaymentMethodId: string | null;
+
+  /** Caja (cash_sessions) en la que quedó la venta. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  strCashSessionId: string | null;
 
   /** Ganancia al facturar: ingreso sin impuestos ni domicilio − costo de lo vendido (common/sale-profit.ts). */
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })

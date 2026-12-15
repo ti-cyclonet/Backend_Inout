@@ -5,6 +5,11 @@ import { PAYMENT_METHODS } from '../credit/entities/receivable-payment.entity';
 export interface SalePaymentPart {
   method: (typeof PAYMENT_METHODS)[number];
   amount: number;
+  /** Medio configurado por el negocio (cash/payment_methods), si se eligió uno. */
+  methodId?: string | null;
+  methodName?: string | null;
+  /** N° de aprobación o referencia de esta parte. */
+  reference?: string | null;
 }
 
 /** Medio que se guarda en `paymentMethod` cuando el pago se dividió. */
@@ -23,15 +28,25 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export function normalizeSplitPayments(raw: unknown, total: number): SalePaymentPart[] | null {
   if (!Array.isArray(raw) || raw.length < 2) return null;
   if (raw.length > MAX_SPLIT_PARTS) throw new BadRequestException(`El pago se puede dividir en máximo ${MAX_SPLIT_PARTS} medios.`);
-  const byMethod = new Map<string, number>();
+  // Se suman las partes del mismo medio: el configurado si lo hay, si no el tipo base
+  const byMethod = new Map<string, SalePaymentPart>();
   for (const p of raw) {
     const method = String(p?.method || '').toUpperCase();
     const amount = round2(Number(p?.amount));
     if (!(PAYMENT_METHODS as readonly string[]).includes(method)) throw new BadRequestException('Medio de pago no válido.');
     if (!(amount > 0)) throw new BadRequestException('Cada parte del pago debe tener un valor mayor a cero.');
-    byMethod.set(method, round2((byMethod.get(method) || 0) + amount));
+    const methodId = p?.methodId ? String(p.methodId) : null;
+    const key = methodId || `kind:${method}`;
+    const prev = byMethod.get(key);
+    if (prev) prev.amount = round2(prev.amount + amount);
+    else {
+      const part: SalePaymentPart = { method: method as SalePaymentPart['method'], amount };
+      if (methodId) { part.methodId = methodId; part.methodName = p?.methodName ? String(p.methodName) : null; }
+      if (p?.reference) part.reference = String(p.reference).trim().slice(0, 100) || null;
+      byMethod.set(key, part);
+    }
   }
-  const parts: SalePaymentPart[] = [...byMethod].map(([method, amount]) => ({ method: method as SalePaymentPart['method'], amount }));
+  const parts: SalePaymentPart[] = [...byMethod.values()];
   if (parts.length < 2) return null;
   const diff = round2(round2(total) - parts.reduce((s, p) => s + p.amount, 0));
   if (diff !== 0) {
