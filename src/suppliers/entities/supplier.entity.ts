@@ -37,4 +37,14 @@ export class Supplier {
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   dtmCreationDate: Date;
+
+  /** Días de plazo que da el proveedor (0 = de contado): calcula el vencimiento de sus facturas. */
+  @Column({ type: 'int', default: 0 })
+  intPaymentTermDays: number;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  strCity: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  strNotes: string | null;
 }

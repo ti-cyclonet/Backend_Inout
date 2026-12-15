@@ -115,7 +115,7 @@ export class ModulePanelsService {
       this.materials.find({ where: { strTenantId: tenantId, dtmDeletedAt: IsNull() } as any }),
       this.materialsT.find({ where: { strTenantId: tenantId } as any }),
       this.movements.createQueryBuilder('m').where('m.strTenantId = :t AND m.dtmCreationDate >= :from', { t: tenantId, from: since30 }).getMany(),
-      this.purchases.createQueryBuilder('p').where('p.strTenantId = :t AND p.dtmCreationDate >= :from', { t: tenantId, from: prevMonthStart }).getMany(),
+      this.purchases.createQueryBuilder('p').where('p.strTenantId = :t AND p.dtmCreationDate >= :from AND p.bolVoided = false', { t: tenantId, from: prevMonthStart }).getMany(),
       this.purchases.createQueryBuilder('p').leftJoin('p.material', 'm')
         .select(['p.strId AS id', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'p.fltQuantity AS quantity'])
         .where('p.strTenantId = :t', { t: tenantId })

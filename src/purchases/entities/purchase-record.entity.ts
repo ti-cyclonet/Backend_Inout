@@ -34,6 +34,14 @@ export class PurchaseRecord {
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   dtmCreationDate: Date;
 
+  /** Factura de compra a la que pertenece (las entradas sueltas de antes no tienen). */
+  @Column({ type: 'uuid', nullable: true })
+  strInvoiceId: string | null;
+
+  /** La factura se anuló: el lote ya no cuenta (vencimientos, panel de compras). */
+  @Column({ type: 'boolean', default: false })
+  bolVoided: boolean;
+
   @ManyToOne(() => Material)
   @JoinColumn({ name: 'strMaterialId' })
   material: Material;
