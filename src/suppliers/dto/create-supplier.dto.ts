@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsNotEmpty } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, IsInt, Min, Max, MaxLength } from 'class-validator';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 
 export class CreateSupplierDto {
   @IsString()
@@ -32,4 +33,24 @@ export class CreateSupplierDto {
   @IsString()
   @IsOptional()
   status?: string;
+
+  /** Días de plazo para pagarle (0 = de contado). */
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  @IsOptional()
+  paymentTermDays?: number;
+
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  city?: string;
+
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  notes?: string;
 }
+
+/** Editar: todo opcional. El estado no se cambia aquí (retirar = DELETE, que descuenta del plan). */
+export class UpdateSupplierDto extends PartialType(OmitType(CreateSupplierDto, ['status'] as const)) {}

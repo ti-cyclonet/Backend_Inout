@@ -1,6 +1,6 @@
-import { Controller, Get, Post, Delete, Param, Body, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, UseInterceptors, ParseUUIDPipe } from '@nestjs/common';
 import { SuppliersService } from './suppliers.service';
-import { CreateSupplierDto } from './dto/create-supplier.dto';
+import { CreateSupplierDto, UpdateSupplierDto } from './dto/create-supplier.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { GetTenantId } from '../common/decorators/get-tenant-id.decorator';
@@ -26,6 +26,12 @@ export class SuppliersController {
   @Roles('admin', 'operator')
   create(@Body() createSupplierDto: CreateSupplierDto, @GetTenantId() tenantId: string) {
     return this.suppliersService.create(createSupplierDto, tenantId);
+  }
+
+  @Patch(':id')
+  @Roles('admin', 'operator')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSupplierDto, @GetTenantId() tenantId: string) {
+    return this.suppliersService.update(id, dto, tenantId);
   }
 
   @Delete(':id')

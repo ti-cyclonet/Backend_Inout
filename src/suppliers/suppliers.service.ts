@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Supplier } from './entities/supplier.entity';
-import { CreateSupplierDto } from './dto/create-supplier.dto';
+import { CreateSupplierDto, UpdateSupplierDto } from './dto/create-supplier.dto';
 import { CommonService } from '../common/common.service';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
 
@@ -37,8 +37,36 @@ export class SuppliersService {
       strContactPhone: createSupplierDto.contactPhone,
       strStatus: createSupplierDto.status || 'active',
       strTenantId: tenantId,
+      intPaymentTermDays: createSupplierDto.paymentTermDays ?? 0,
+      strCity: createSupplierDto.city?.trim() || null,
+      strNotes: createSupplierDto.notes?.trim() || null,
     });
 
+    return this.supplierRepository.save(supplier);
+  }
+
+  /** Edita los datos del proveedor (el plazo nuevo aplica a las facturas que se registren desde ahora). */
+  async update(id: string, dto: UpdateSupplierDto, tenantId: string): Promise<Supplier> {
+    const supplier = await this.supplierRepository.findOne({ where: { strId: id, strTenantId: tenantId } });
+    if (!supplier || supplier.strStatus !== 'active') throw new NotFoundException(`Proveedor con id '${id}' no encontrado`);
+    const text = (v: string | undefined) => (v === undefined ? undefined : v.trim() || null);
+    if (dto.name !== undefined) {
+      if (!dto.name.trim()) throw new BadRequestException('El nombre del proveedor es obligatorio.');
+      supplier.strName = dto.name.trim();
+    }
+    if (dto.contactName !== undefined) {
+      if (!dto.contactName.trim()) throw new BadRequestException('El nombre del contacto es obligatorio.');
+      supplier.strContactName = dto.contactName.trim();
+    }
+    const map: [keyof UpdateSupplierDto, keyof Supplier][] = [
+      ['address', 'strAddress'], ['documentType', 'strDocumentType'], ['documentNumber', 'strDocumentNumber'],
+      ['contactEmail', 'strContactEmail'], ['contactPhone', 'strContactPhone'], ['city', 'strCity'], ['notes', 'strNotes'],
+    ];
+    for (const [from, to] of map) {
+      const v = text(dto[from] as string | undefined);
+      if (v !== undefined) (supplier as any)[to] = v;
+    }
+    if (dto.paymentTermDays !== undefined) supplier.intPaymentTermDays = dto.paymentTermDays;
     return this.supplierRepository.save(supplier);
   }
 
