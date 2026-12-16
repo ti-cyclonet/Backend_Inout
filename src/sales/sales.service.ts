@@ -1,5 +1,6 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { reportRange, sellerReport } from './seller-report';
+import { BUSINESS_GOAL, goalMonths, reportForViewer, reportRange, sellerReport, sellerSettingError } from './seller-report';
+import { SellerSetting } from './entities/seller-setting.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, IsNull } from 'typeorm';
 import { Sale } from './entities/sale.entity';
@@ -39,6 +40,8 @@ export class SalesService {
     private creditService: CreditService,
     private pricingService: PricingService,
     private cashService: CashService,
+    @InjectRepository(SellerSetting)
+    private sellerSettingRepository: Repository<SellerSetting>,
     @Optional() private einvoicing?: EinvoicingService,
   ) {}
 
@@ -370,13 +373,47 @@ export class SalesService {
   }
 
   /** Ventas por vendedor en un rango de fechas (por defecto, el mes en curso). */
-  async sellerReport(tenantId: string, from?: string, to?: string) {
+  async sellerReport(tenantId: string, from?: string, to?: string, viewer: { id?: string | null; isAdmin?: boolean } = { isAdmin: true }) {
     const range = reportRange(from, to);
-    const sales = await this.saleRepository.createQueryBuilder('s')
-      .select(['s.strSellerId', 's.strSellerName', 's.total', 's.profit', 's.paymentType', 's.items', 's.fltQuantity', 's.dtmVoidedAt', 's.dtmCreationDate'])
-      .where('s.strTenantId = :tenantId AND s.dtmDate BETWEEN :from AND :to', { tenantId, ...range })
-      .getMany();
-    return { ...range, ...sellerReport(sales) };
+    const [sales, settings] = await Promise.all([
+      this.saleRepository.createQueryBuilder('s')
+        .select(['s.strSellerId', 's.strSellerName', 's.total', 's.tax', 's.profit', 's.paymentType', 's.items', 's.fltQuantity', 's.dtmVoidedAt', 's.dtmCreationDate'])
+        .where('s.strTenantId = :tenantId AND s.dtmDate BETWEEN :from AND :to', { tenantId, ...range })
+        .getMany(),
+      this.sellerSettingRepository.find({ where: { tenantId } }),
+    ]);
+    const today = reportRange().to;
+    const report = sellerReport(sales, { settings, goalMonths: goalMonths(range.from, range.to, today) });
+    return { ...range, ...reportForViewer(report, viewer.id || null, !!viewer.isAdmin) };
+  }
+
+  /** Comisión y meta de cada vendedor y la meta del negocio. Quien no es administrador solo ve las suyas. */
+  async sellerSettings(tenantId: string, viewer: { id?: string | null; isAdmin?: boolean }) {
+    const rows = await this.sellerSettingRepository.find({ where: { tenantId }, order: { sellerName: 'ASC' } });
+    const visible = viewer.isAdmin ? rows : rows.filter((r) => r.sellerId === viewer.id || r.sellerId === BUSINESS_GOAL);
+    return visible.map((r) => ({
+      sellerId: r.sellerId,
+      sellerName: r.sellerName,
+      commissionPercent: Number(r.commissionPercent) || 0,
+      monthlyGoal: r.monthlyGoal === null ? null : Number(r.monthlyGoal),
+      updatedAt: r.updatedAt,
+    }));
+  }
+
+  async saveSellerSetting(tenantId: string, sellerId: string, dto: { sellerName?: string; commissionPercent?: number; monthlyGoal?: number | null }, actor?: string | null) {
+    const id = String(sellerId || '').trim();
+    if (!id || id.length > 64) throw new BadRequestException('Vendedor no válido.');
+    const err = sellerSettingError(dto);
+    if (err) throw new BadRequestException(err);
+    let row = await this.sellerSettingRepository.findOne({ where: { tenantId, sellerId: id } });
+    if (!row) row = this.sellerSettingRepository.create({ tenantId, sellerId: id, commissionPercent: 0, monthlyGoal: null });
+    if (id === BUSINESS_GOAL) row.sellerName = 'Negocio';
+    else if (dto.sellerName?.trim()) row.sellerName = dto.sellerName.trim().slice(0, 150);
+    if (dto.commissionPercent !== undefined) row.commissionPercent = id === BUSINESS_GOAL ? 0 : Math.round(Number(dto.commissionPercent) * 100) / 100;
+    if (dto.monthlyGoal !== undefined) row.monthlyGoal = dto.monthlyGoal === null || Number(dto.monthlyGoal) === 0 ? null : Math.round(Number(dto.monthlyGoal) * 100) / 100;
+    row.updatedBy = actor ? String(actor).slice(0, 150) : null;
+    await this.sellerSettingRepository.save(row);
+    return { sellerId: row.sellerId, sellerName: row.sellerName, commissionPercent: Number(row.commissionPercent) || 0, monthlyGoal: row.monthlyGoal === null ? null : Number(row.monthlyGoal) };
   }
 
   /** Corrige el vendedor de una venta (no toca caja, inventario ni factura). */

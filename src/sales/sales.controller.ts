@@ -1,11 +1,11 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards, UseInterceptors, Res, NotFoundException, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Body, Param, Query, Req, UseGuards, UseInterceptors, Res, NotFoundException, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Request, Response } from 'express';
 import { SalesService } from './sales.service';
 import { InvoicePdfService } from './invoice-pdf.service';
 import { SaleReceiptMailService } from './sale-receipt-mail.service';
 import { PROOF_MAX_BYTES, SalePaymentProofService } from './sale-payment-proof.service';
-import { CreateSaleDto, SendReceiptEmailDto, UpdateSaleSellerDto, VoidSaleDto } from './dto/create-sale.dto';
+import { CreateSaleDto, SellerSettingDto, SendReceiptEmailDto, UpdateSaleSellerDto, VoidSaleDto } from './dto/create-sale.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { GetTenantId } from '../common/decorators/get-tenant-id.decorator';
@@ -14,6 +14,12 @@ import { LimitEnforcementGuard } from '../usage-counters/guards/limit-enforcemen
 import { UsageWarningInterceptor } from '../usage-counters/interceptors/usage-warning.interceptor';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
+
+/** Quién consulta: el administrador ve utilidad, comisiones y metas de todos. */
+function viewerOf(req: Request): { id: string | null; isAdmin: boolean } {
+  const u: any = req.user || {};
+  return { id: u.id || u.sub || null, isAdmin: ['admin', 'adminInout'].includes(String(u.role || '')) };
+}
 
 @Controller('sales')
 export class SalesController {
@@ -72,8 +78,23 @@ export class SalesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Get('by-seller')
   @Roles('admin', 'operator', 'viewer')
-  bySeller(@GetTenantId() tenantId: string, @Query('from') from?: string, @Query('to') to?: string) {
-    return this.salesService.sellerReport(tenantId, from, to);
+  bySeller(@GetTenantId() tenantId: string, @Req() req: Request, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.salesService.sellerReport(tenantId, from, to, viewerOf(req));
+  }
+
+  /** Comisión y meta mensual por vendedor, y la meta del negocio (sellerId NEGOCIO). */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get('seller-settings')
+  @Roles('admin', 'operator', 'viewer')
+  sellerSettings(@GetTenantId() tenantId: string, @Req() req: Request) {
+    return this.salesService.sellerSettings(tenantId, viewerOf(req));
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Put('seller-settings/:sellerId')
+  @Roles('admin')
+  saveSellerSetting(@GetTenantId() tenantId: string, @Param('sellerId') sellerId: string, @Body() dto: SellerSettingDto, @Req() req: Request) {
+    return this.salesService.saveSellerSetting(tenantId, sellerId, dto, (req.user as any)?.email || null);
   }
 
   /** Corregir el vendedor de una venta. Solo administrador. */
