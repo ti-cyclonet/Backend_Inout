@@ -92,6 +92,30 @@ export class CreateSaleDto {
   @ValidateNested({ each: true })
   @Type(() => SalePaymentPartDto)
   payments?: SalePaymentPartDto[];
+
+  /** Vendedor (usuario del negocio). Si no viene, es quien registra la venta. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  sellerId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  sellerName?: string;
+}
+
+/** Corregir el vendedor de una venta (administrador). */
+export class UpdateSaleSellerDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  sellerId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  sellerName: string;
 }
 
 export class SendReceiptEmailDto {

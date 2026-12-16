@@ -75,6 +75,8 @@ export interface SaleLike {
   payments?: { method: string; amount: number; methodId?: string | null; methodName?: string | null }[] | null;
   strPaymentMethodId?: string | null;
   dtmVoidedAt?: Date | string | null;
+  strSellerId?: string | null;
+  strSellerName?: string | null;
 }
 
 /** Partes cobradas de una venta de contado (una sola, o las del pago dividido). */
@@ -95,8 +97,12 @@ export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 export interface MethodTotal { key: string; methodId: string | null; name: string; kind: string; count: number; amount: number; commission: number }
 
+export interface SellerTotal { sellerId: string | null; name: string; count: number; total: number }
+
 export interface SessionSummary {
   openingCash: number;
+  /** Ventas vigentes de la caja por vendedor (contado y crédito). Cierres viejos no lo traen. */
+  bySeller?: SellerTotal[];
   sales: { count: number; total: number; cashSalesTotal: number; creditCount: number; creditTotal: number; voidedCount: number; voidedTotal: number; firstInvoice: string | null; lastInvoice: string | null };
   creditPayments: { count: number; total: number };
   orderPayments: { count: number; total: number };
@@ -124,6 +130,7 @@ export function summarizeSession(input: {
   const inflows: CashInflow[] = [];
   const sales = { count: 0, total: 0, cashSalesTotal: 0, creditCount: 0, creditTotal: 0, voidedCount: 0, voidedTotal: 0, firstInvoice: null as string | null, lastInvoice: null as string | null };
 
+  const sellers = new Map<string, SellerTotal>();
   const codes = input.sales.map((s) => s.strInvoiceCode).filter((c): c is string => !!c).sort();
   sales.firstInvoice = codes[0] || null;
   sales.lastInvoice = codes[codes.length - 1] || null;
@@ -132,6 +139,11 @@ export function summarizeSession(input: {
     if (s.dtmVoidedAt) { sales.voidedCount++; sales.voidedTotal = round2(sales.voidedTotal + total); continue; }
     sales.count++;
     sales.total = round2(sales.total + total);
+    const sk = s.strSellerId || '';
+    const sr = sellers.get(sk) || { sellerId: s.strSellerId || null, name: String(s.strSellerName || '').trim() || (s.strSellerId ? 'Vendedor' : 'Sin vendedor'), count: 0, total: 0 };
+    sr.count++;
+    sr.total = round2(sr.total + total);
+    sellers.set(sk, sr);
     if (String(s.paymentType || 'CONTADO').toUpperCase() === 'CREDITO') { sales.creditCount++; sales.creditTotal = round2(sales.creditTotal + total); continue; }
     sales.cashSalesTotal = round2(sales.cashSalesTotal + total);
     inflows.push(...saleInflows(s));
@@ -185,6 +197,7 @@ export function summarizeSession(input: {
   const openingCash = round2(input.openingCash);
   return {
     openingCash,
+    bySeller: [...sellers.values()].sort((a, b) => (a.sellerId ? 0 : 1) - (b.sellerId ? 0 : 1) || b.total - a.total),
     sales,
     creditPayments,
     orderPayments,
