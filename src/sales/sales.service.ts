@@ -1,4 +1,5 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { reportRange, sellerReport } from './seller-report';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, IsNull } from 'typeorm';
 import { Sale } from './entities/sale.entity';
@@ -96,7 +97,7 @@ export class SalesService {
   static readonly MAX_BACKDATE_DAYS = 60;
 
   /** `userId`: quien registra la venta (la venta queda en su caja abierta). */
-  async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null) {
+  async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null, userEmail?: string | null) {
     createDto.dtmDate = this.saleDay(createDto.dtmDate);
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -220,6 +221,9 @@ export class SalesService {
         strPaymentReference: split ? null : single?.reference || null,
         strCashSessionId: cashSessionId,
         profit: profit.profit,
+        // Vendedor: el elegido o, si no, quien registra la venta
+        strSellerId: createDto.sellerId?.trim() || userId || null,
+        strSellerName: (createDto.sellerId?.trim() ? createDto.sellerName?.trim() : createDto.sellerName?.trim() || userEmail)?.slice(0, 150) || null,
       });
       const savedSale = await queryRunner.manager.save(sale);
 
@@ -363,6 +367,26 @@ export class SalesService {
     );
 
     return { data: salesWithProducts };
+  }
+
+  /** Ventas por vendedor en un rango de fechas (por defecto, el mes en curso). */
+  async sellerReport(tenantId: string, from?: string, to?: string) {
+    const range = reportRange(from, to);
+    const sales = await this.saleRepository.createQueryBuilder('s')
+      .select(['s.strSellerId', 's.strSellerName', 's.total', 's.profit', 's.paymentType', 's.items', 's.fltQuantity', 's.dtmVoidedAt', 's.dtmCreationDate'])
+      .where('s.strTenantId = :tenantId AND s.dtmDate BETWEEN :from AND :to', { tenantId, ...range })
+      .getMany();
+    return { ...range, ...sellerReport(sales) };
+  }
+
+  /** Corrige el vendedor de una venta (no toca caja, inventario ni factura). */
+  async updateSeller(tenantId: string, id: string, sellerId: string, sellerName: string) {
+    const sale = await this.saleRepository.findOne({ where: { strId: id, strTenantId: tenantId } });
+    if (!sale) throw new NotFoundException('Venta no encontrada');
+    sale.strSellerId = sellerId.trim();
+    sale.strSellerName = sellerName.trim().slice(0, 150);
+    await this.saleRepository.save(sale);
+    return { id: sale.strId, sellerId: sale.strSellerId, sellerName: sale.strSellerName };
   }
 
   async findByProduct(productId: string) {

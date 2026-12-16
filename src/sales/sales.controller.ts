@@ -1,11 +1,11 @@
-import { Controller, Get, Post, Body, Param, Query, Req, UseGuards, UseInterceptors, Res, NotFoundException, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards, UseInterceptors, Res, NotFoundException, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Request, Response } from 'express';
 import { SalesService } from './sales.service';
 import { InvoicePdfService } from './invoice-pdf.service';
 import { SaleReceiptMailService } from './sale-receipt-mail.service';
 import { PROOF_MAX_BYTES, SalePaymentProofService } from './sale-payment-proof.service';
-import { CreateSaleDto, SendReceiptEmailDto, VoidSaleDto } from './dto/create-sale.dto';
+import { CreateSaleDto, SendReceiptEmailDto, UpdateSaleSellerDto, VoidSaleDto } from './dto/create-sale.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { GetTenantId } from '../common/decorators/get-tenant-id.decorator';
@@ -50,7 +50,7 @@ export class SalesController {
   async create(@Body() createDto: CreateSaleDto, @GetTenantId() tenantId: string, @Req() req: Request) {
     // Vender a crédito requiere la función del plan
     if (createDto.paymentType === 'CREDITO') await this.limits.assertFeature(tenantId, 'fCredito');
-    return this.salesService.create(createDto, tenantId, (req.user as any)?.id || null);
+    return this.salesService.create(createDto, tenantId, (req.user as any)?.id || null, (req.user as any)?.email || null);
   }
 
   /** ?anuladas=1 incluye las ventas anuladas (solo la lista de ventas las muestra). */
@@ -66,6 +66,22 @@ export class SalesController {
   @Roles('admin')
   voidSale(@Param('id') id: string, @Body() dto: VoidSaleDto, @GetTenantId() tenantId: string, @Req() req: Request) {
     return this.salesService.voidSale(tenantId, id, dto.reason, (req.user as any)?.email);
+  }
+
+  /** Ventas por vendedor en un período (?from=YYYY-MM-DD&to=YYYY-MM-DD; por defecto, el mes en curso). */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get('by-seller')
+  @Roles('admin', 'operator', 'viewer')
+  bySeller(@GetTenantId() tenantId: string, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.salesService.sellerReport(tenantId, from, to);
+  }
+
+  /** Corregir el vendedor de una venta. Solo administrador. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Patch(':id/seller')
+  @Roles('admin')
+  updateSeller(@Param('id') id: string, @Body() dto: UpdateSaleSellerDto, @GetTenantId() tenantId: string) {
+    return this.salesService.updateSeller(tenantId, id, dto.sellerId, dto.sellerName);
   }
 
   @UseGuards(JwtAuthGuard)
