@@ -77,6 +77,13 @@ export class Sale {
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   profit: number | null;
 
+  /** Quién vendió (usuario de Authoriza) y su nombre al momento de la venta. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  strSellerId: string | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  strSellerName: string | null;
+
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   dtmCreationDate: Date;
 

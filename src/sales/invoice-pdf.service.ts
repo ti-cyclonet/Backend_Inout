@@ -252,6 +252,10 @@ export class InvoicePdfService {
                 { text: customerPhone ? `Teléfono: ${customerPhone}` : '', style: 'customerDetail' },
                 { text: customerEmail ? `Email: ${customerEmail}` : '', style: 'customerDetail' },
               ],
+              ...(sale.strSellerName ? [[
+                { text: `Vendedor: ${sale.strSellerName}`, style: 'customerDetail', colSpan: 2 },
+                {},
+              ]] : []),
             ],
           },
           layout: {

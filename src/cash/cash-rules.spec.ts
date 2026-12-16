@@ -26,12 +26,12 @@ describe('caja: resumen y efectivo esperado', () => {
   const summary = summarizeSession({
     openingCash: 100000,
     sales: [
-      { strInvoiceCode: 'ABC-F-00002', total: 50000, paymentType: 'CONTADO', paymentMethod: 'EFECTIVO' },
-      { strInvoiceCode: 'ABC-F-00003', total: 80000, paymentType: 'CONTADO', paymentMethod: 'TARJETA', strPaymentMethodId: 'm-dat' },
+      { strInvoiceCode: 'ABC-F-00002', total: 50000, paymentType: 'CONTADO', paymentMethod: 'EFECTIVO', strSellerId: 'u-ana', strSellerName: 'Ana' },
+      { strInvoiceCode: 'ABC-F-00003', total: 80000, paymentType: 'CONTADO', paymentMethod: 'TARJETA', strPaymentMethodId: 'm-dat', strSellerId: 'u-leo', strSellerName: 'Leo' },
       // Dividido: 20.000 en efectivo + 30.000 por Nequi
       { strInvoiceCode: 'ABC-F-00004', total: 50000, paymentType: 'CONTADO', paymentMethod: 'MIXTO',
         payments: [{ method: 'EFECTIVO', amount: 20000 }, { method: 'NEQUI', amount: 30000, methodId: 'm-neq' }] },
-      { strInvoiceCode: 'ABC-F-00005', total: 40000, paymentType: 'CREDITO' },
+      { strInvoiceCode: 'ABC-F-00005', total: 40000, paymentType: 'CREDITO', strSellerId: 'u-ana', strSellerName: 'Ana' },
       { strInvoiceCode: 'ABC-F-00006', total: 15000, paymentType: 'CONTADO', paymentMethod: 'EFECTIVO', dtmVoidedAt: new Date() },
     ],
     creditPayments: [{ method: 'EFECTIVO', amount: 10000 }],
@@ -44,6 +44,14 @@ describe('caja: resumen y efectivo esperado', () => {
     expect(summary.sales).toMatchObject({ count: 4, total: 220000, cashSalesTotal: 180000, creditCount: 1, creditTotal: 40000, voidedCount: 1, voidedTotal: 15000 });
     expect(summary.sales.firstInvoice).toBe('ABC-F-00002');
     expect(summary.sales.lastInvoice).toBe('ABC-F-00006');
+  });
+
+  it('ventas vigentes por vendedor (contado y crédito); sin vendedor al final', () => {
+    expect(summary.bySeller).toEqual([
+      { sellerId: 'u-ana', name: 'Ana', count: 2, total: 90000 },
+      { sellerId: 'u-leo', name: 'Leo', count: 1, total: 80000 },
+      { sellerId: null, name: 'Sin vendedor', count: 1, total: 50000 },
+    ]);
   });
 
   it('agrupa lo cobrado por medio configurado, con la comisión estimada', () => {
