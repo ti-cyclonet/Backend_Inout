@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested, IsUUID } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested, IsUUID, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS } from '../../credit/entities/receivable-payment.entity';
 
@@ -103,6 +103,26 @@ export class CreateSaleDto {
   @IsString()
   @MaxLength(150)
   sellerName?: string;
+}
+
+/** Comisión y meta de un vendedor (o del negocio, sellerId = NEGOCIO). Administrador. */
+export class SellerSettingDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  sellerName?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(50)
+  commissionPercent?: number;
+
+  /** null o ausente = sin meta. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  monthlyGoal?: number | null;
 }
 
 /** Corregir el vendedor de una venta (administrador). */

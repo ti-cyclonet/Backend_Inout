@@ -27,6 +27,7 @@ import { Supplier } from './suppliers/entities/supplier.entity';
 import { PurchaseRecord } from './purchases/entities/purchase-record.entity';
 import { PurchaseInvoice } from './payables/entities/purchase-invoice.entity';
 import { SupplierPayment } from './payables/entities/supplier-payment.entity';
+import { SellerSetting } from './sales/entities/seller-setting.entity';
 import { PayablesModule } from './payables/payables.module';
 import { Category } from './categories/entities/category.entity';
 import { InventoryMovement } from './inventory-movements/entities/inventory-movement.entity';
@@ -111,7 +112,7 @@ import { CashModule } from './cash/cash.module';
       username: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       schema: 'manufacturing',
-      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink, Collection, PaymentMethodConfig, CashSession, CashMovement, CashCut, PurchaseInvoice, SupplierPayment],
+      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink, Collection, PaymentMethodConfig, CashSession, CashMovement, CashCut, PurchaseInvoice, SupplierPayment, SellerSetting],
       synchronize: true,
       ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
       extra: {
