@@ -169,7 +169,7 @@ export function summarizeSession(input: {
     const row = byKey.get(key) || {
       key,
       methodId: m?.id || null,
-      name: m?.name || f.methodName || METHOD_KIND_LABELS[f.kind as PaymentMethod] || f.kind,
+      name: m?.name || f.methodName || METHOD_KIND_LABELS[f.kind as PaymentMethod] || (f.kind === 'PUNTOS' ? 'Puntos' : f.kind),
       kind: m?.kind || f.kind,
       count: 0,
       amount: 0,

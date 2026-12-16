@@ -3,7 +3,8 @@ import { PAYMENT_METHODS } from '../credit/entities/receivable-payment.entity';
 
 /** Una parte de un pago de contado dividido (ej. efectivo + transferencia). */
 export interface SalePaymentPart {
-  method: (typeof PAYMENT_METHODS)[number];
+  /** PUNTOS: parte pagada con puntos de fidelización (no entra a la caja). */
+  method: (typeof PAYMENT_METHODS)[number] | typeof POINTS_METHOD;
   amount: number;
   /** Medio configurado por el negocio (cash/payment_methods), si se eligió uno. */
   methodId?: string | null;
@@ -14,6 +15,8 @@ export interface SalePaymentPart {
 
 /** Medio que se guarda en `paymentMethod` cuando el pago se dividió. */
 export const MIXED_METHOD = 'MIXTO';
+/** Medio de la parte pagada con puntos de fidelización. */
+export const POINTS_METHOD = 'PUNTOS';
 export const MAX_SPLIT_PARTS = 4;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
