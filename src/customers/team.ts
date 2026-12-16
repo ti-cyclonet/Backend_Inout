@@ -7,7 +7,7 @@ export interface TeamMember { id: string; name: string; role: string | null }
 
 const CLIENT_ROLES = new Set(['clienteinout']);
 const ROLE_LABELS: Record<string, string> = {
-  admininout: 'Administrador', operatorinout: 'Operador', viewerinout: 'Consulta', cocinainout: 'Cocina',
+  admininout: 'Administrador', operatorinout: 'Operador', viewerinout: 'Consulta', kitcheninout: 'Cocina', cocinainout: 'Cocina',
 };
 
 export function teamFromDependents(deps: any[] | null | undefined): TeamMember[] {
