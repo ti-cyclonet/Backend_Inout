@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
+import { TeamMember, teamFromDependents } from './team';
 
 @Injectable()
 export class CustomersService {
@@ -113,6 +114,27 @@ export class CustomersService {
         error?.config?.url,
         error?.message,
       );
+      return [];
+    }
+  }
+
+  /**
+   * El equipo del negocio (usuarios con rol de trabajo en InOut), para elegir el
+   * vendedor. Lo consulta este backend con la clave interna: así también lo ve
+   * el operador, que en Authoriza no puede listar los usuarios de la cuenta.
+   */
+  async findTeam(tenantId: string, authorization?: string): Promise<TeamMember[]> {
+    try {
+      const contractId = await this.getInoutContractId(tenantId);
+      const query = contractId ? `?contractId=${contractId}` : '';
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.authorizaApiUrl}/user-dependencies/principal/${tenantId}/roles${query}`, {
+          headers: authorization ? { Authorization: authorization } : {},
+        }),
+      );
+      return teamFromDependents(response.data);
+    } catch (error) {
+      console.error('Error obteniendo el equipo desde Authoriza:', error?.response?.status, error?.config?.url, error?.message);
       return [];
     }
   }

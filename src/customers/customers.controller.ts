@@ -28,6 +28,13 @@ export class CustomersController {
     return this.customersService.findByTenantId(tenantId, authorization);
   }
 
+  /** Equipo del negocio para elegir el vendedor de una venta (solo id, nombre y rol). */
+  @Get('team')
+  @Roles('admin', 'operator', 'viewer')
+  getTeam(@GetTenantId() tenantId: string, @Headers('authorization') authorization: string) {
+    return this.customersService.findTeam(tenantId, authorization);
+  }
+
   @Get('with-details')
   getCustomersWithDetails(@GetTenantId() tenantId: string, @Headers('authorization') authorization: string) {
     return this.customersService.getCustomersWithDetails(tenantId, authorization);
