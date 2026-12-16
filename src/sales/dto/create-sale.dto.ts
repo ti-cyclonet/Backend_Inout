@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested, IsUUID, Min, Max } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsDateString, IsIn, IsNotEmpty, MaxLength, IsArray, ArrayMaxSize, ValidateNested, IsUUID, Min, Max, IsInt } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS } from '../../credit/entities/receivable-payment.entity';
 
@@ -103,6 +103,12 @@ export class CreateSaleDto {
   @IsString()
   @MaxLength(150)
   sellerName?: string;
+
+  /** Puntos del cliente que se redimen como parte del pago (solo contado). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  redeemPoints?: number;
 }
 
 /** Comisión y meta de un vendedor (o del negocio, sellerId = NEGOCIO). Administrador. */
