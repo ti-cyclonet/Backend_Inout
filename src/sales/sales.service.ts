@@ -1,4 +1,5 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { LoyaltyService, SaleLoyalty } from '../loyalty/loyalty.service';
 import { BUSINESS_GOAL, goalMonths, reportForViewer, reportRange, sellerReport, sellerSettingError } from './seller-report';
 import { SellerSetting } from './entities/seller-setting.entity';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,7 +18,7 @@ import { applyStockDelta, assertStockAvailable, movementTarget, ResolvedStockLin
 import { expandComboLines } from '../combos/combo-lines';
 import { PricingService } from '../promotions/pricing.service';
 import { computeSaleProfit } from '../common/sale-profit';
-import { MIXED_METHOD, normalizeSplitPayments } from './split-payments';
+import { MIXED_METHOD, POINTS_METHOD, SalePaymentPart, normalizeSplitPayments } from './split-payments';
 import { CashService, ResolvedPayment } from '../cash/cash.service';
 
 @Injectable()
@@ -43,6 +44,7 @@ export class SalesService {
     @InjectRepository(SellerSetting)
     private sellerSettingRepository: Repository<SellerSetting>,
     @Optional() private einvoicing?: EinvoicingService,
+    @Optional() private loyalty?: LoyaltyService,
   ) {}
 
   private async generateInvoiceCode(tenantId: string): Promise<string> {
@@ -185,6 +187,15 @@ export class SalesService {
       // Ganancia de la venta (con el costo de lo vendido en este momento)
       const profit = computeSaleProfit(resolved, { total, tax });
 
+      // Puntos de fidelización: parte del pago de contado (con el saldo bloqueado)
+      let redeem: { points: number; value: number } | null = null;
+      if (createDto.redeemPoints) {
+        if (createDto.paymentType === 'CREDITO') throw new BadRequestException('Los puntos se redimen solo en ventas de contado.');
+        if (!this.loyalty) throw new BadRequestException('El programa de puntos no está disponible.');
+        redeem = await this.loyalty.prepareRedemption(queryRunner.manager, tenantId, createDto.customerId, createDto.redeemPoints, total);
+      }
+      const rest = Math.round((total - (redeem?.value || 0)) * 100) / 100;
+
       // Medios configurados por el negocio: se validan y mandan su tipo base
       let single: ResolvedPayment | null = null;
       let rawParts: any[] | undefined = createDto.payments;
@@ -199,7 +210,14 @@ export class SalesService {
         }
       }
       // Contado en varios medios (efectivo + transferencia…)
-      const split = createDto.paymentType === 'CREDITO' ? null : normalizeSplitPayments(rawParts, total);
+      let split = createDto.paymentType === 'CREDITO' || rest <= 0 ? null : normalizeSplitPayments(rawParts, rest);
+      if (redeem) {
+        // Lo pagado con puntos va como una parte más del pago; el resto, con los medios elegidos
+        const others: SalePaymentPart[] = split || (rest > 0 && single
+          ? [{ method: single.kind as any, amount: rest, ...(single.methodId ? { methodId: single.methodId, methodName: single.methodName } : {}), ...(single.reference ? { reference: single.reference } : {}) }]
+          : []);
+        split = [{ method: POINTS_METHOD, amount: redeem.value }, ...others];
+      }
       // Caja abierta de quien vende (o la única abierta del negocio)
       const cashSessionId = await this.cashService.resolveSessionId(tenantId, userId, queryRunner.manager);
 
@@ -218,7 +236,7 @@ export class SalesService {
         discount: discount || 0,
         total: total,
         paymentType: createDto.paymentType === 'CREDITO' ? 'CREDITO' : 'CONTADO',
-        paymentMethod: createDto.paymentType === 'CREDITO' ? null : split ? MIXED_METHOD : (single?.kind || 'EFECTIVO'),
+        paymentMethod: createDto.paymentType === 'CREDITO' ? null : redeem && rest <= 0 ? POINTS_METHOD : split ? MIXED_METHOD : (single?.kind || 'EFECTIVO'),
         payments: split,
         strPaymentMethodId: split ? null : single?.methodId || null,
         strPaymentReference: split ? null : single?.reference || null,
@@ -229,6 +247,20 @@ export class SalesService {
         strSellerName: (createDto.sellerId?.trim() ? createDto.sellerName?.trim() : createDto.sellerName?.trim() || userEmail)?.slice(0, 150) || null,
       });
       const savedSale = await queryRunner.manager.save(sale);
+
+      // Puntos: se descuentan los redimidos y se suman los ganados con lo pagado en dinero
+      let loyalty: SaleLoyalty | null = null;
+      if (this.loyalty && createDto.customerId) {
+        loyalty = await this.loyalty.applySale(queryRunner.manager, tenantId, {
+          id: savedSale.strId, code: invoiceCode, customerId: createDto.customerId, customerName, redeem, earnBase: rest, actor: userEmail || null,
+        });
+        if (loyalty) {
+          savedSale.intPointsEarned = loyalty.earned;
+          savedSale.intPointsRedeemed = loyalty.redeemed;
+          savedSale.fltPointsValue = loyalty.value;
+          await queryRunner.manager.update(Sale, savedSale.strId, { intPointsEarned: loyalty.earned, intPointsRedeemed: loyalty.redeemed, fltPointsValue: loyalty.value });
+        }
+      }
 
       // Venta a crédito: valida crédito aprobado, mora y cupo (con la cuenta
       // bloqueada) y crea la cuenta por cobrar en la misma transacción.
@@ -268,12 +300,6 @@ export class SalesService {
       // commit y sin esperar, para que la venta nunca dependa de la DIAN
       if (this.einvoicing) setImmediate(() => this.einvoicing!.emitForSale(tenantId, savedSale.strId).catch(() => {}));
 
-      // Calcular puntos de fidelidad (no transaccional)
-      let loyaltyPoints = 0;
-      try {
-        loyaltyPoints = await this.businessParamsService.calculateLoyaltyPoints(tenantId, total);
-      } catch {}
-
       return {
         message: 'Venta registrada exitosamente',
         sale: savedSale,
@@ -283,8 +309,9 @@ export class SalesService {
           ivaPercent: params.IVA_PORCENTAJE,
           taxApplied: tax || 0,
           discountApplied: discount || 0,
-          loyaltyPoints,
-        }
+          loyaltyPoints: loyalty?.earned || 0,
+        },
+        loyalty,
       };
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -337,6 +364,11 @@ export class SalesService {
           strNotes: `Anulación venta ${code}`,
           dtmDate: today as any,
         });
+      }
+
+      // Puntos: se devuelven los redimidos y se quitan los ganados
+      if (this.loyalty && (sale.intPointsEarned || sale.intPointsRedeemed)) {
+        await this.loyalty.reverseSale(manager, tenantId, { id: sale.strId, code, customerId: sale.strCustomerId }, actorEmail || null);
       }
 
       sale.dtmVoidedAt = new Date();

@@ -84,6 +84,17 @@ export class Sale {
   @Column({ type: 'varchar', length: 150, nullable: true })
   strSellerName: string | null;
 
+  /** Puntos de fidelización que ganó el cliente con esta venta. */
+  @Column({ type: 'int', default: 0 })
+  intPointsEarned: number;
+
+  /** Puntos que el cliente redimió para pagar esta venta, y su valor. */
+  @Column({ type: 'int', default: 0 })
+  intPointsRedeemed: number;
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  fltPointsValue: number;
+
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   dtmCreationDate: Date;
 
