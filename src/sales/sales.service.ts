@@ -1,5 +1,6 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { LoyaltyService, SaleLoyalty } from '../loyalty/loyalty.service';
+import { BusinessModulesService } from '../business-modules/business-modules.service';
 import { LotsService } from '../lots/lots.service';
 import { LotPick } from '../lots/fefo';
 import { BUSINESS_GOAL, goalMonths, reportForViewer, reportRange, sellerReport, sellerSettingError } from './seller-report';
@@ -48,6 +49,7 @@ export class SalesService {
     @Optional() private einvoicing?: EinvoicingService,
     @Optional() private loyalty?: LoyaltyService,
     @Optional() private lots?: LotsService,
+    @Optional() private modules?: BusinessModulesService,
   ) {}
 
   private async generateInvoiceCode(tenantId: string): Promise<string> {
@@ -107,6 +109,11 @@ export class SalesService {
   /** `userId`: quien registra la venta (la venta queda en su caja abierta). */
   async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null, userEmail?: string | null) {
     createDto.dtmDate = this.saleDay(createDto.dtmDate);
+    // Funciones de mi negocio que cambian la venta (apagadas: no se aplican)
+    const [lotsOn, loyaltyOn, sellersOn] = this.modules
+      ? await Promise.all((['lots', 'loyalty', 'sellers'] as const).map((k) => this.modules!.isEnabledSafe(tenantId, k)))
+      : [true, true, true];
+    if (!sellersOn) { createDto.sellerId = undefined; createDto.sellerName = undefined; }
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -194,7 +201,7 @@ export class SalesService {
       let redeem: { points: number; value: number } | null = null;
       if (createDto.redeemPoints) {
         if (createDto.paymentType === 'CREDITO') throw new BadRequestException('Los puntos se redimen solo en ventas de contado.');
-        if (!this.loyalty) throw new BadRequestException('El programa de puntos no está disponible.');
+        if (!this.loyalty || !loyaltyOn) throw new BadRequestException('El programa de puntos no está disponible.');
         redeem = await this.loyalty.prepareRedemption(queryRunner.manager, tenantId, createDto.customerId, createDto.redeemPoints, total);
       }
       const rest = Math.round((total - (redeem?.value || 0)) * 100) / 100;
@@ -253,7 +260,7 @@ export class SalesService {
 
       // Puntos: se descuentan los redimidos y se suman los ganados con lo pagado en dinero
       let loyalty: SaleLoyalty | null = null;
-      if (this.loyalty && createDto.customerId) {
+      if (this.loyalty && loyaltyOn && createDto.customerId) {
         loyalty = await this.loyalty.applySale(queryRunner.manager, tenantId, {
           id: savedSale.strId, code: invoiceCode, customerId: createDto.customerId, customerName, redeem, earnBase: rest, actor: userEmail || null,
         });
@@ -283,7 +290,7 @@ export class SalesService {
       // Lotes (FEFO): de qué compra sale cada material de reventa. Las líneas
       // resueltas van en el mismo orden que los ítems con producto (sin bonos).
       const lineLots: (LotPick[] | null)[] = [];
-      if (this.lots) {
+      if (this.lots && lotsOn) {
         const stockItems = (Array.isArray(createDto.items) ? createDto.items : []).filter((i: any) => i?.productId && i.itemType !== 'gift_card');
         const onHand = new Map<string, number>();
         for (const [idx, line] of resolved.entries()) {

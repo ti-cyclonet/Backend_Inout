@@ -1,3 +1,4 @@
+import { ModuleGuard, RequireModule } from '../business-modules/module.guard';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -7,6 +8,7 @@ import { GetTenantId } from '../common/decorators/get-tenant-id.decorator';
 import { CashActor } from '../cash/cash.service';
 import { CreatePurchaseInvoiceDto, SupplierPaymentDto, VoidPurchaseInvoiceDto } from './dto/payables.dto';
 import { InvoiceFilter, PayablesService } from './payables.service';
+import { BusinessModulesService } from '../business-modules/business-modules.service';
 
 const actorOf = (req: Request): CashActor => {
   const u = req.user as any;
@@ -18,9 +20,9 @@ const actorOf = (req: Request): CashActor => {
  * operador; anular la compra completa: solo el administrador.
  */
 @Controller('purchase-invoices')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
 export class PayablesController {
-  constructor(private readonly payables: PayablesService) {}
+  constructor(private readonly payables: PayablesService, private readonly modules: BusinessModulesService) {}
 
   @Get()
   @Roles('admin', 'operator', 'viewer')
@@ -34,6 +36,8 @@ export class PayablesController {
     const f: InvoiceFilter = ['open', 'paid', 'void', 'all'].includes(String(status)) ? (status as InvoiceFilter) : 'open';
     return this.payables.list(tenantId, f, supplierId, from, to);
   }
+
+  @RequireModule('payables')
 
   @Get('summary')
   @Roles('admin', 'operator', 'viewer')
@@ -49,9 +53,13 @@ export class PayablesController {
 
   @Post()
   @Roles('admin', 'operator')
-  create(@GetTenantId() tenantId: string, @Req() req: Request, @Body() dto: CreatePurchaseInvoiceDto) {
-    return this.payables.create(tenantId, actorOf(req), dto);
+  async create(@GetTenantId() tenantId: string, @Req() req: Request, @Body() dto: CreatePurchaseInvoiceDto) {
+    // Sin cuentas por pagar, la compra queda pagada de contado
+    const onCredit = await this.modules.isEnabledSafe(tenantId, 'payables');
+    return this.payables.create(tenantId, actorOf(req), dto, { onCredit });
   }
+
+  @RequireModule('payables')
 
   @Post(':id/payments')
   @Roles('admin', 'operator')

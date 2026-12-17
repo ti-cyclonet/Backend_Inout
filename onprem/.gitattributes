@@ -1,0 +1,6 @@
+# Scripts y configuraciones que corren dentro de Linux/contenedores
+*.sh text eol=lf
+*.js text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf
+.env.example text eol=lf

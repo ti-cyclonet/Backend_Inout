@@ -1,3 +1,4 @@
+import { BusinessModulesModule } from '../business-modules/business-modules.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoyaltySetting } from './entities/loyalty-setting.entity';
@@ -7,7 +8,7 @@ import { LoyaltyService } from './loyalty.service';
 import { LoyaltyController } from './loyalty.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([LoyaltySetting, LoyaltyAccount, LoyaltyMovement])],
+  imports: [BusinessModulesModule, TypeOrmModule.forFeature([LoyaltySetting, LoyaltyAccount, LoyaltyMovement])],
   controllers: [LoyaltyController],
   providers: [LoyaltyService],
   exports: [LoyaltyService],

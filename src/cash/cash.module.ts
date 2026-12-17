@@ -1,3 +1,4 @@
+import { BusinessModulesModule } from '../business-modules/business-modules.module';
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PaymentMethodConfig } from './entities/payment-method.entity';
@@ -10,7 +11,7 @@ import { CashService } from './cash.service';
 /** Global: ventas, cartera y pedidos lo usan para validar el medio y asignar la caja. */
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([PaymentMethodConfig, CashSession, CashMovement, CashCut])],
+  imports: [BusinessModulesModule, TypeOrmModule.forFeature([PaymentMethodConfig, CashSession, CashMovement, CashCut])],
   controllers: [CashController],
   providers: [CashService],
   exports: [CashService],

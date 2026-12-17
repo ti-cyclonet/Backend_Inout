@@ -1,0 +1,41 @@
+#!/bin/sh
+# Instala InOut on-premise desde cero (o completa una instalación a medias).
+#   sh scripts/instalar.sh
+# 1) crea .env desde .env.example y genera las claves vacías,
+# 2) construye las imágenes, 3) levanta los servicios,
+# 4) asegura el superadministrador sembrado por Authoriza.
+. "$(dirname -- "$0")/comun.sh"
+
+command -v docker >/dev/null 2>&1 || { echo "Falta Docker. Instálalo primero (ver INSTALACION.md)."; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "Falta el plugin 'docker compose' (v2)."; exit 1; }
+
+if [ ! -f .env ]; then
+  cp .env.example .env
+  chmod 600 .env
+  echo "Creado .env a partir de .env.example"
+fi
+
+for var in DB_PASSWORD JWT_SECRET INTERNAL_API_KEY SUPERADMIN_PASSWORD; do
+  if [ -z "$(leer_env "$var")" ]; then
+    case "$var" in
+      JWT_SECRET) valor=$(aleatorio 64) ;;
+      *) valor=$(aleatorio 32) ;;
+    esac
+    poner_env "$var" "$valor"
+    echo "Generado $var en .env"
+  fi
+done
+
+echo "Construyendo imágenes (la primera vez tarda varios minutos)..."
+dc build
+dc up -d
+esperar_authoriza
+esperar_inout
+
+node_authoriza "$ONPREM_DIR/scripts/asegurar-superadmin.js" -e SUPERADMIN_PASSWORD="$(leer_env SUPERADMIN_PASSWORD)"
+
+url=$(leer_env PUBLIC_URL)
+echo
+echo "InOut está corriendo en ${url:-http://localhost}"
+echo "Siguiente paso: crea la empresa y su usuario administrador con"
+echo "  sh scripts/crear-empresa.sh"
