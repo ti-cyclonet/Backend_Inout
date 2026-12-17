@@ -94,8 +94,9 @@ export class ModulePanelsService {
    */
   private expiringLotRows(tenantId: string, now: Date, days: number) {
     return this.purchases.createQueryBuilder('p').innerJoin('p.material', 'm')
-      .select(['p.strMaterialId AS "materialId"', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'p.fltQuantity AS quantity'])
+      .select(['p.strMaterialId AS "materialId"', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'COALESCE(p.fltRemaining, p.fltQuantity) AS quantity'])
       .where('p.strTenantId = :t', { t: tenantId })
+      .andWhere('COALESCE(p.fltRemaining, 1) > 0')
       .andWhere('m.dtmDeletedAt IS NULL')
       .andWhere(`(p.dtmExpirationDate BETWEEN :today AND :limit
         OR (p.dtmExpirationDate >= :since AND p.dtmExpirationDate < :today AND COALESCE(m.ingQuantity, 0) > 0))`, {
@@ -117,8 +118,9 @@ export class ModulePanelsService {
       this.movements.createQueryBuilder('m').where('m.strTenantId = :t AND m.dtmCreationDate >= :from', { t: tenantId, from: since30 }).getMany(),
       this.purchases.createQueryBuilder('p').where('p.strTenantId = :t AND p.dtmCreationDate >= :from AND p.bolVoided = false', { t: tenantId, from: prevMonthStart }).getMany(),
       this.purchases.createQueryBuilder('p').leftJoin('p.material', 'm')
-        .select(['p.strId AS id', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'p.fltQuantity AS quantity'])
+        .select(['p.strId AS id', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'COALESCE(p.fltRemaining, p.fltQuantity) AS quantity'])
         .where('p.strTenantId = :t', { t: tenantId })
+        .andWhere('COALESCE(p.fltRemaining, 1) > 0')
         .andWhere('p.dtmExpirationDate BETWEEN :now AND :limit', { now, limit: new Date(now.getTime() + 15 * DAY_MS) })
         .orderBy('p.dtmExpirationDate', 'ASC').limit(5).getRawMany(),
       this.expiringLotRows(tenantId, now, 15),

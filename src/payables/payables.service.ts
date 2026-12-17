@@ -95,6 +95,8 @@ export class PayablesService {
           fltUnitPrice: item.unitPrice,
           strDocument: number,
           dtmExpirationDate: (item.expirationDate ? dayKey(item.expirationDate) : null) as any,
+          strLotCode: item.lotCode?.trim().slice(0, 60) || null,
+          fltRemaining: item.quantity,
           strInvoiceId: invoice.id,
         }));
         const m = byId.get(item.materialId)!;

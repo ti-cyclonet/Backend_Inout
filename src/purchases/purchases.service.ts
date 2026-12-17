@@ -26,6 +26,8 @@ export class PurchasesService {
       fltUnitPrice: createDto.unitPrice,
       strDocument: createDto.document,
       dtmExpirationDate: createDto.expirationDate || null,
+      strLotCode: createDto.lotCode?.trim().slice(0, 60) || null,
+      fltRemaining: createDto.quantity,
     });
 
     const savedPurchase = await this.purchaseRepository.save(purchase);
@@ -98,6 +100,8 @@ export class PurchasesService {
           fltUnitPrice: item.unitPrice,
           strDocument: bulkDto.document,
           dtmExpirationDate: item.expirationDate || null,
+          strLotCode: item.lotCode?.trim().slice(0, 60) || null,
+          fltRemaining: item.quantity,
         });
 
         const savedPurchase = await queryRunner.manager.save(purchase);

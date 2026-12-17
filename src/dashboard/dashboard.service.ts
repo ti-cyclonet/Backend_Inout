@@ -84,8 +84,9 @@ export class DashboardService {
       this.materials.find({ where: { strTenantId: tenantId, dtmDeletedAt: IsNull() } as any }),
       this.purchases.createQueryBuilder('p')
         .leftJoin('p.material', 'm')
-        .select(['p.strId AS id', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'p.fltQuantity AS quantity'])
+        .select(['p.strId AS id', 'm.strName AS name', 'p.dtmExpirationDate AS "expiresAt"', 'COALESCE(p.fltRemaining, p.fltQuantity) AS quantity'])
         .where('p.strTenantId = :t', { t: tenantId })
+        .andWhere('COALESCE(p.fltRemaining, 1) > 0')
         .andWhere('m.dtmDeletedAt IS NULL')
         .andWhere('p.dtmExpirationDate BETWEEN :now AND :limit', { now, limit: in15Days })
         .orderBy('p.dtmExpirationDate', 'ASC').limit(5).getRawMany(),

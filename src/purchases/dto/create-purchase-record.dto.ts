@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsNotEmpty, IsOptional, IsDateString, IsArray, ValidateNested } from 'class-validator';
+import { IsString, IsNumber, IsNotEmpty, IsOptional, IsDateString, IsArray, ValidateNested, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreatePurchaseRecordDto {
@@ -29,6 +29,11 @@ export class CreatePurchaseRecordDto {
   @IsDateString()
   @IsOptional()
   expirationDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  lotCode?: string;
 }
 
 export class BulkPurchaseItemDto {
@@ -51,6 +56,11 @@ export class BulkPurchaseItemDto {
   @IsDateString()
   @IsOptional()
   expirationDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  lotCode?: string;
 }
 
 export class CreateBulkPurchaseDto {
