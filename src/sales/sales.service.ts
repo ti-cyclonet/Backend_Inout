@@ -14,7 +14,7 @@ import { CreateSaleDto } from './dto/create-sale.dto';
 import { BusinessParamsService, taxOn } from '../config/business-params.service';
 import { EinvoicingService } from '../einvoicing/einvoicing.service';
 import { addDays, CreditService, todayCo } from '../credit/credit.service';
-import { applyStockDelta, assertStockAvailable, movementTarget, ResolvedStockLine, StockLine } from '../common/stock-availability';
+import { applyStockDelta, assertStockAvailable, currentUnitCost, movementTarget, ResolvedStockLine, StockLine } from '../common/stock-availability';
 import { expandComboLines } from '../combos/combo-lines';
 import { PricingService } from '../promotions/pricing.service';
 import { computeSaleProfit } from '../common/sale-profit';
@@ -353,13 +353,16 @@ export class SalesService {
         } as ResolvedStockLine;
         if (!line.id || line.baseQuantity <= 0) continue;
         await applyStockDelta(manager, tenantId, [line], { onHand: 1 });
+        // Vuelve al costo, no al precio de venta (fltUnitPrice de la salida): el
+        // Kardex promedia las entradas por su valor y el costo no debe subir.
+        const cost = await currentUnitCost(manager, tenantId, line);
         await manager.save(InventoryMovement, {
           strTenantId: tenantId,
           ...movementTarget(line),
           strType: 'IN',
           strReason: 'SALE_VOID',
           fltQuantity: m.fltQuantity,
-          fltUnitPrice: m.fltUnitPrice,
+          fltUnitPrice: cost > 0 ? cost : m.fltUnitPrice,
           strReferenceId: sale.strId,
           strNotes: `Anulación venta ${code}`,
           dtmDate: today as any,

@@ -7,14 +7,17 @@ import { addDays, todayCo } from '../credit/credit.service';
  * SalesService con solo lo que usan voidSale y la fecha de la venta:
  * dataSource.transaction con un EntityManager falso que guarda en memoria.
  */
-function setup(sale: any, outs: any[]) {
+function setup(sale: any, outs: any[], costs: Record<string, string> = {}) {
   const saved: any[] = [];
   const stockUpdates: { sql: string; qty: number; id: string }[] = [];
   const manager: any = {
     findOne: async () => sale,
     find: async () => outs,
     save: async (a: any, b?: any) => { saved.push(b ? { entity: a, ...b } : a); return b || a; },
-    query: async (sql: string, params: any[]) => { stockUpdates.push({ sql, qty: params[0], id: params[1] }); },
+    query: async (sql: string, params: any[]) => {
+      if (sql.startsWith('SELECT')) return costs[params[0]] === undefined ? [] : [{ cost: costs[params[0]] }];
+      stockUpdates.push({ sql, qty: params[0], id: params[1] });
+    },
   };
   const credit = { voidReceivableForSource: jest.fn(async () => null) };
   const dataSource: any = { transaction: (fn: any) => fn(manager) };
@@ -48,6 +51,19 @@ describe('SalesService.voidSale', () => {
     expect(sale.strVoidedBy).toBe('admin@x.co');
     expect(credit.voidReceivableForSource).not.toHaveBeenCalled();
     expect(r.restoredItems).toBe(2);
+  });
+
+  it('devuelve las unidades a su costo, no al precio de venta', async () => {
+    const outs = [
+      { strMaterialId: 'm1', fltQuantity: '2.00', fltUnitPrice: '3500.00' },
+      { strProductId: 'p1', fltQuantity: '1.00', fltUnitPrice: '9000.00' },
+      { strProductId: 'p2', fltQuantity: '1.00', fltUnitPrice: '4000.00' },
+    ];
+    const { service, saved, stockUpdates } = setup(baseSale(), outs, { m1: '1800.00', p1: '5200.00' });
+    await service.voidSale('t1', 's1', 'Venta registrada dos veces');
+    const ins = saved.filter((s) => s.entity === InventoryMovement);
+    expect(ins.map((m) => m.fltUnitPrice)).toEqual([1800, 5200, '4000.00']); // p2 sin costo: queda el valor de la salida
+    expect(stockUpdates).toHaveLength(3);
   });
 
   it('a crédito anula también la cuenta por cobrar', async () => {
