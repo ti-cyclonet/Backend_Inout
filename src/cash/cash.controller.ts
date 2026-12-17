@@ -1,3 +1,4 @@
+import { ModuleGuard, RequireModule } from '../business-modules/module.guard';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -17,7 +18,7 @@ const actorOf = (req: Request): CashActor => {
  * y caja: abrir, retiros/gastos/ingresos, corte X y cierre Z (admin u operador).
  */
 @Controller()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
 export class CashController {
   constructor(private readonly cash: CashService) {}
 
@@ -39,11 +40,15 @@ export class CashController {
     return this.cash.updateMethod(tenantId, id, dto);
   }
 
+  @RequireModule('cash')
+
   @Get('cash/current')
   @Roles('admin', 'operator', 'viewer')
   current(@GetTenantId() tenantId: string, @Req() req: Request) {
     return this.cash.current(tenantId, actorOf(req));
   }
+
+  @RequireModule('cash')
 
   @Get('cash/sessions')
   @Roles('admin', 'operator', 'viewer')
@@ -51,11 +56,15 @@ export class CashController {
     return this.cash.list(tenantId, from, to);
   }
 
+  @RequireModule('cash')
+
   @Get('cash/sessions/:id')
   @Roles('admin', 'operator', 'viewer')
   detail(@GetTenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.cash.detail(tenantId, id);
   }
+
+  @RequireModule('cash')
 
   @Post('cash/sessions')
   @Roles('admin', 'operator')
@@ -63,17 +72,23 @@ export class CashController {
     return this.cash.open(tenantId, actorOf(req), dto);
   }
 
+  @RequireModule('cash')
+
   @Post('cash/sessions/:id/movements')
   @Roles('admin', 'operator')
   movement(@GetTenantId() tenantId: string, @Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CashMovementDto) {
     return this.cash.addMovement(tenantId, actorOf(req), id, dto);
   }
 
+  @RequireModule('cash')
+
   @Post('cash/sessions/:id/cut-x')
   @Roles('admin', 'operator')
   cutX(@GetTenantId() tenantId: string, @Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CashCutDto) {
     return this.cash.cut(tenantId, actorOf(req), id, 'X', dto);
   }
+
+  @RequireModule('cash')
 
   @Post('cash/sessions/:id/close')
   @Roles('admin', 'operator')

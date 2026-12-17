@@ -1,3 +1,4 @@
+import { BusinessModulesService } from '../business-modules/business-modules.service';
 import { LotsService } from '../lots/lots.service';
 import { LotPick } from '../lots/fefo';
 import { Injectable, NotFoundException, BadRequestException, HttpException, Logger, Optional } from '@nestjs/common';
@@ -77,6 +78,7 @@ export class OrdersService {
     private supplierLinks: SupplierLinksService,
     private productsService: ProductsService,
     @Optional() private lots?: LotsService,
+    @Optional() private modules?: BusinessModulesService,
   ) {}
 
   private readonly supplierLog = new Logger('TallerEnlazado');
@@ -1060,7 +1062,7 @@ export class OrdersService {
       const resolved = await resolveStockLines(this.dataSource.manager, tenantId, order.items, { skipMissing: true });
       // Lotes (FEFO) de los materiales que salen con el pedido
       const lineLots: (LotPick[] | null)[] = [];
-      if (this.lots) {
+      if (this.lots && (!this.modules || await this.modules.isEnabledSafe(tenantId, 'lots'))) {
         const onHand = new Map<string, number>();
         for (const line of resolved) {
           if (line.itemType !== 'material') { lineLots.push(null); continue; }
