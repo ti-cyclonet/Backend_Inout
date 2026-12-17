@@ -15,6 +15,8 @@ done
 
 echo "Respaldando imágenes subidas"
 dc exec -T inout-api tar -C /app/storage -czf - . > "$destino/archivos.tar.gz"
+echo "Respaldando licencia"
+dc exec -T inout-api tar -C /app/licencia -czf - . > "$destino/licencia.tar.gz"
 
 cp .env "$destino/env.respaldo" && chmod 600 "$destino/env.respaldo"
 echo "Respaldo listo en $ONPREM_DIR/$destino"

@@ -1,3 +1,4 @@
+import { OnpremLicenseModule } from './onprem-license/onprem-license.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { GiftCard, GiftCardMovement } from './orders/gift-cards/gift-card.entity';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -126,6 +127,8 @@ import { CashModule } from './cash/cash.module';
       },
     }),
     AuthModule,
+    // InOut en sitio: licencia firmada (en la nube no hace nada)
+    OnpremLicenseModule,
     TenantBrandingModule,
     BusinessModulesModule,
     DiningModule,
