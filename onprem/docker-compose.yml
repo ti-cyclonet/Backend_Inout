@@ -69,6 +69,9 @@ services:
     image: cyclonet/inout-api:${INOUT_REF:-master}
     build:
       context: ${INOUT_CONTEXT:-https://github.com/ti-cyclonet/Backend_Inout.git#${INOUT_REF:-master}}
+      args:
+        # Edición en sitio: el plan sale de la licencia firmada (licencia/inout.lic)
+        INOUT_EDITION: onprem
     restart: unless-stopped
     depends_on:
       db:
@@ -101,6 +104,7 @@ services:
       VAPID_EMAIL: ${VAPID_EMAIL:-}
     volumes:
       - inout-files:/app/storage
+      - inout-license:/app/licencia
 
   web:
     image: cyclonet/inout-web:${FRONTEND_REF:-master}
@@ -132,3 +136,4 @@ services:
 volumes:
   db-data:
   inout-files:
+  inout-license:

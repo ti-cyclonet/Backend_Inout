@@ -26,7 +26,9 @@ Hay dos formas de instalar y actualizar:
   `Backend_Authoriza`) en la versión indicada en `.env`.
 
 En el día a día InOut no necesita internet: el inicio de sesión, los usuarios
-y los roles los atiende el Authoriza local.
+y los roles los atiende el Authoriza local, y el plan (sector, funciones y
+cantidades) sale del **archivo de licencia** firmado que entrega CycloNet (ver
+[Licencia](#licencia)).
 
 ## Requisitos
 
@@ -74,17 +76,27 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
    sh scripts/instalar.sh
    ```
 
-4. Crea la empresa y su usuario administrador:
+4. Instala la licencia (el archivo `.lic` que entrega CycloNet con el
+   instalable):
+
+   ```bash
+   sh scripts/licencia.sh /ruta/a/inout-empresa-2027-12-31.lic
+   ```
+
+   Sin licencia InOut no abre ninguna pantalla (solo la de licencia).
+
+5. Crea la empresa y su usuario administrador:
 
    ```bash
    sh scripts/crear-empresa.sh
    ```
 
    Pide la razón social, el documento, el correo y la contraseña del
-   administrador. La empresa queda con el plan **InOut On-Premise**: todos los
-   módulos, sin límites y sin facturación de CycloNet.
+   administrador. El plan, las funciones y los límites los define la licencia
+   (en Authoriza local la empresa queda con el paquete técnico INOUT ON-PREMISE,
+   sin facturación; no se cobra nada desde el servidor).
 
-5. Abre `PUBLIC_URL` en el navegador e inicia sesión con ese correo. Desde
+6. Abre `PUBLIC_URL` en el navegador e inicia sesión con ese correo. Desde
    **Usuarios** el administrador crea las cuentas del resto del equipo (entran
    con la contraseña temporal `1234567890` y el sistema les pide cambiarla).
 
@@ -112,6 +124,7 @@ tar -xzf inout-onprem-v2027.01.tar.gz
 cd inout-onprem-v2027.01/onprem
 cp .env.example .env && nano .env      # PUBLIC_URL y puertos
 sh scripts/instalar.sh --archivo imagenes.tar
+sh scripts/licencia.sh /media/usb/inout-empresa-2027-12-31.lic
 sh scripts/crear-empresa.sh
 ```
 
@@ -126,6 +139,38 @@ Hace el respaldo, carga las imágenes, fija la versión en `.env` y reinicia.
 Si el paquete trae cambios en `docker-compose.yml`, `nginx/` o `scripts/`,
 cópialos sobre la instalación (sin tocar `.env`, `certs/` ni `respaldos/`)
 antes de correr `actualizar.sh`.
+
+## Licencia
+
+La gestión comercial va en la nube: el cliente tiene su contrato de InOut en
+Authoriza de CycloNet y paga sus facturas en FactoNet, como cualquier cliente.
+Con el instalable, CycloNet entrega un **archivo de licencia** (`.lic`) firmado
+a partir de ese contrato. Lleva el cliente, el sector del negocio, las
+funciones incluidas (`fCaja`, `fLotes`, `fMesas`…), las cantidades (`n*`) y la
+vigencia. El servidor solo verifica la firma: no necesita internet, y el
+archivo no se puede editar (si se modifica, deja de valer).
+
+- **Ver el estado:** `sh scripts/licencia.sh`, o en la app, en `/licencia`.
+- **Renovar o cambiar de plan:** CycloNet emite un archivo nuevo; se instala
+  con `sh scripts/licencia.sh archivo.lic` o desde la app (`/licencia`, solo
+  el administrador). Las funciones del plan se aplican en el siguiente minuto;
+  cada negocio sigue prendiendo o apagando las suyas en Configuración ›
+  Funciones de mi negocio.
+- **Aviso:** desde 15 días antes del vencimiento, la app avisa al entrar.
+- **Vencida o inválida:** bloqueo total. Nadie puede operar; solo se ve la
+  pantalla de licencia, donde el administrador instala la nueva. Los datos no se
+  tocan.
+- Atrasar la hora del servidor no extiende la vigencia.
+
+**Emitir una licencia (CycloNet):** con el contrato del cliente ACTIVO en
+Authoriza, y con la sesión de un `adminAuthoriza`:
+
+```bash
+ADMIN_TOKEN=<jwt> node scripts/emitir-licencia.js <contractId> 2027-12-31
+```
+
+Deja `inout-<cliente>-2027-12-31.lic` en la carpeta actual. Requiere
+`ONPREM_LICENSE_PRIVATE_KEY` (clave privada Ed25519) en el Authoriza de la nube.
 
 ## HTTPS (opcional)
 
@@ -178,7 +223,8 @@ sh scripts/respaldar.sh
 ```
 
 Crea `respaldos/AAAAMMDD-HHMMSS/` con las dos bases (`*.dump`), las imágenes
-subidas (`archivos.tar.gz`) y una copia del `.env`. **Copia esa carpeta fuera
+subidas (`archivos.tar.gz`), la licencia (`licencia.tar.gz`) y una copia del
+`.env`. **Copia esa carpeta fuera
 del servidor.** Para programarlo cada noche a las 2 a. m. (`crontab -e`):
 
 ```

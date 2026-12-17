@@ -45,5 +45,6 @@ node_authoriza "$ONPREM_DIR/scripts/asegurar-superadmin.js" -e SUPERADMIN_PASSWO
 url=$(leer_env PUBLIC_URL)
 echo
 echo "InOut está corriendo en ${url:-http://localhost}"
-echo "Siguiente paso: crea la empresa y su usuario administrador con"
-echo "  sh scripts/crear-empresa.sh"
+echo "Siguientes pasos:"
+echo "  1. Instala la licencia que entrega CycloNet:  sh scripts/licencia.sh /ruta/al/archivo.lic"
+echo "  2. Crea la empresa y su administrador:        sh scripts/crear-empresa.sh"

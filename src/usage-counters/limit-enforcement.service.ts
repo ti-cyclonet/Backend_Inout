@@ -12,6 +12,8 @@ import { firstValueFrom } from 'rxjs';
 import { UsageCounter } from './entities/usage-counter.entity';
 import { ALL_VARIABLE_NAMES, FEATURE_LABELS, VARIABLE_DISPLAY_NAMES } from './constants/resource-variable-map';
 import { TRIAL_EXPIRED, isTrialLocked } from './trial-lock';
+import { onpremLicense } from '../onprem-license/onprem-license';
+import { limitsFromLicense } from '../onprem-license/license-limits';
 
 export const TRIAL_EXPIRED_MESSAGE = 'El periodo de prueba de InOut terminó. Para seguir, el administrador de la cuenta debe elegir un plan en Mi plan.';
 export const STORE_PAUSED_MESSAGE = 'Esta tienda no está recibiendo pedidos por ahora.';
@@ -65,6 +67,9 @@ export class LimitEnforcementService {
    * Results are cached in memory with a 5-minute TTL.
    */
   async fetchLimits(tenantId: string): Promise<TenantLimitsResponse> {
+    // InOut en sitio: el plan sale de la licencia firmada, no de Authoriza.
+    if (onpremLicense.isOnprem()) return this.fetchOnpremLimits(tenantId);
+
     const cached = this.limitsCache.get(tenantId);
     if (cached && cached.expiry > Date.now()) {
       return cached.data;
@@ -99,6 +104,30 @@ export class LimitEnforcementService {
         'No se pudieron obtener los límites del paquete. Intente más tarde.',
       );
     }
+  }
+
+  /**
+   * InOut en sitio: sector, funciones y cantidades de la licencia. De Authoriza
+   * local solo se toma el contrato (id y fechas) si responde; si no, se sigue
+   * con la licencia. Sin licencia válida no hay plan (el guard ya bloquea).
+   */
+  private async fetchOnpremLimits(tenantId: string): Promise<TenantLimitsResponse> {
+    const state = onpremLicense.state();
+    if (!state.valid || !state.license) {
+      throw new ForbiddenException({ error: state.code, message: state.message });
+    }
+    const cached = this.limitsCache.get(tenantId);
+    let base: Partial<TenantLimitsResponse> | null = cached && cached.expiry > Date.now() ? cached.data : null;
+    if (!base) {
+      try {
+        const url = `${this.authorizaApiUrl}/api/contracts/tenant/${tenantId}/limits?application=Inout`;
+        base = (await firstValueFrom(this.httpService.get<TenantLimitsResponse>(url))).data;
+        this.limitsCache.set(tenantId, { data: base as TenantLimitsResponse, expiry: Date.now() + this.CACHE_TTL_MS });
+      } catch (error) {
+        this.logger.warn(`Authoriza local no respondió los datos del contrato de ${tenantId}: ${error.message}`);
+      }
+    }
+    return limitsFromLicense<TenantLimitsResponse>(state.license, base);
   }
 
   /**

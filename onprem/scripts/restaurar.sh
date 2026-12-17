@@ -23,6 +23,11 @@ if [ -f "$origen/archivos.tar.gz" ]; then
   dc run --rm --no-deps -T --entrypoint sh inout-api -c 'rm -rf /app/storage/* && tar -C /app/storage -xzf -' < "$origen/archivos.tar.gz"
 fi
 
+if [ -f "$origen/licencia.tar.gz" ]; then
+  echo "Restaurando licencia"
+  dc run --rm --no-deps -T --entrypoint sh inout-api -c 'rm -rf /app/licencia/* /app/licencia/.[!.]* 2>/dev/null; tar -C /app/licencia -xzf -' < "$origen/licencia.tar.gz"
+fi
+
 dc up -d
 esperar_authoriza
 esperar_inout
