@@ -1,0 +1,5 @@
+# Lo que no hace falta dentro de la imagen (se instala/compila en el build)
+node_modules
+dist
+.git
+onprem

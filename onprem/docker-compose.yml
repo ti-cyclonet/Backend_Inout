@@ -1,0 +1,134 @@
+# InOut on-premise: instalación autocontenida para un servidor propio
+# (red privada, VPN o VPS). Ver INSTALACION.md.
+#
+# Servicios: PostgreSQL (AuthorizaDB + InoutDB), Authoriza (autenticación,
+# usuarios, roles y contratos), InOut API y el frontend web (nginx), que también
+# hace de proxy: /api/auth/ -> Authoriza y /api/inventory/ -> InOut.
+#
+# Las imágenes se construyen desde los repositorios públicos de CycloNet en la
+# versión indicada en .env (*_REF). No se expone la base de datos al exterior.
+
+name: inout-onprem
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-inout}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+      POSTGRES_DB: postgres
+      AUTHORIZA_DB_NAME: ${AUTHORIZA_DB_NAME:-AuthorizaDB}
+      INOUT_DB_NAME: ${INOUT_DB_NAME:-InoutDB}
+      TZ: ${TZ:-America/Bogota}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./postgres/01-crear-bases.sh:/docker-entrypoint-initdb.d/01-crear-bases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${INOUT_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  authoriza-api:
+    image: cyclonet/authoriza-api:${AUTHORIZA_REF:-master}
+    build:
+      context: ${AUTHORIZA_CONTEXT:-https://github.com/ti-cyclonet/Backend_Authoriza.git#${AUTHORIZA_REF:-master}}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${AUTHORIZA_DB_NAME:-AuthorizaDB}
+      DB_USERNAME: ${DB_USER:-inout}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_SSL: 'false'
+      PORT: 3000
+      TZ: ${TZ:-America/Bogota}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Define INTERNAL_API_KEY en .env}
+      # Paquete INOUT ON-PREMISE (sin facturación) para la empresa de esta instalación
+      ONPREM_INOUT_PACKAGE: 'true'
+      BACKEND_URL: ${PUBLIC_URL:-http://localhost}/api/auth
+      VERIFICATION_BASE_URL: ${PUBLIC_URL:-http://localhost}/api/auth
+      INOUT_LOGIN_URL: ${PUBLIC_URL:-http://localhost}/login
+      # Correo saliente (opcional): recuperación de contraseña y avisos
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Cloudinary (opcional): solo para la foto de perfil del usuario
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+
+  inout-api:
+    image: cyclonet/inout-api:${INOUT_REF:-master}
+    build:
+      context: ${INOUT_CONTEXT:-https://github.com/ti-cyclonet/Backend_Inout.git#${INOUT_REF:-master}}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      authoriza-api:
+        condition: service_started
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${INOUT_DB_NAME:-InoutDB}
+      DB_USERNAME: ${DB_USER:-inout}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_SSL: 'false'
+      APP_PORT: 3001
+      TZ: ${TZ:-America/Bogota}
+      JWT_SECRET: ${JWT_SECRET}
+      AUTHORIZA_JWT_SECRET: ${JWT_SECRET}
+      AUTHORIZA_API_URL: http://authoriza-api:3000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      # nginx atiende el mismo origen: sin CORS en el backend
+      DISABLE_CORS: 'true'
+      # Imágenes en disco (volumen inout-files) en vez de Cloudinary
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: /app/storage
+      FILES_PUBLIC_URL: /api/inventory/files
+      # Opcionales: asistente con IA y notificaciones push
+      GOOGLE_GENAI_API_KEY: ${GOOGLE_GENAI_API_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_EMAIL: ${VAPID_EMAIL:-}
+    volumes:
+      - inout-files:/app/storage
+
+  web:
+    image: cyclonet/inout-web:${FRONTEND_REF:-master}
+    build:
+      context: ${FRONTEND_CONTEXT:-https://github.com/ti-cyclonet/Frontend_Inout.git#${FRONTEND_REF:-master}}
+    restart: unless-stopped
+    depends_on:
+      - authoriza-api
+      - inout-api
+    environment:
+      TZ: ${TZ:-America/Bogota}
+      # Vacías = mismo origen (recomendado)
+      INOUT_API_URL: ${INOUT_API_URL:-}
+      AUTHORIZA_URL: ${AUTHORIZA_URL:-}
+      SHOTRA_API_URL: ${SHOTRA_API_URL:-}
+      HTTPS_REDIRECT: ${HTTPS_REDIRECT:-false}
+      SERVER_NAME: ${SERVER_NAME:-_}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    # iniciar.sh arma la configuración (HTTP y, si hay certificados, HTTPS) y
+    # luego arranca nginx con el entrypoint normal de la imagen.
+    entrypoint: ["/bin/sh", "/opt/inout-nginx/iniciar.sh"]
+    volumes:
+      - ./nginx:/opt/inout-nginx:ro
+      - ./certs:/etc/nginx/certs:ro
+
+volumes:
+  db-data:
+  inout-files:

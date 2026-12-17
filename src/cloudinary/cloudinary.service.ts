@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { UploadApiResponse } from 'cloudinary';
 import { ConfigService } from '@nestjs/config';
 import { reportPlatformUsage } from '../common/platform-usage';
+import { isLocalStorage, LOCAL_PUBLIC_ID_PREFIX, removeLocal, saveLocal } from './local-storage';
 
 /** Cliente dueño de la subida: el indicado o el de la carpeta ("inout/tenants/<id>/menu"). */
 export function uploadTenant(folder: string, tenantId?: string | null): string | null {
@@ -31,6 +32,8 @@ export class CloudinaryService {
   }
 
   async uploadImageFromBuffer(buffer: Buffer, folder: string, tenantId?: string | null): Promise<UploadApiResponse> {
+    // On-premise: disco local en vez de Cloudinary (sin reporte de consumo).
+    if (isLocalStorage()) return (await saveLocal(buffer, this.prefixFolder(folder))) as unknown as UploadApiResponse;
     return new Promise((resolve, reject) => {
       cloudinary.uploader.upload_stream(
         { folder: this.prefixFolder(folder) },
@@ -44,6 +47,12 @@ export class CloudinaryService {
   }
 
   async uploadImage(file: Express.Multer.File, folder: string, tenantId?: string | null): Promise<UploadApiResponse> {
+    if (isLocalStorage()) {
+      const buffer = file.buffer ?? (await fs.promises.readFile(file.path));
+      const result = await saveLocal(buffer, this.prefixFolder(folder));
+      if (file.path) fs.unlink(file.path, () => undefined);
+      return result as unknown as UploadApiResponse;
+    }
     return new Promise((resolve, reject) => {
       cloudinary.uploader.upload(file.path, { folder: this.prefixFolder(folder) }, (error, result) => {
         if (error) return reject(error);
@@ -58,6 +67,7 @@ export class CloudinaryService {
 
   /** Borra un recurso por su public_id (p. ej. el logo reemplazado). */
   async destroy(publicId: string): Promise<void> {
+    if (publicId?.startsWith(LOCAL_PUBLIC_ID_PREFIX)) return removeLocal(publicId);
     await cloudinary.uploader.destroy(publicId);
   }
 }
