@@ -193,6 +193,24 @@ export async function applyStockDelta(
   }
 }
 
+/**
+ * Costo actual por unidad de stock del ítem (el mismo que usa la ganancia de
+ * la venta): un material guarda su costo promedio ponderado en fltPrice; un
+ * producto o kit, en fltCost. 0 si no tiene costo o ya no existe.
+ */
+export async function currentUnitCost(
+  manager: EntityManager,
+  tenantId: string,
+  line: Pick<ResolvedStockLine, 'itemType' | 'id'>,
+): Promise<number> {
+  const column = isMaterialType(line.itemType) ? 'fltPrice' : 'fltCost';
+  const rows = await manager.query(
+    `SELECT "${column}" AS cost FROM ${TABLES[line.itemType]} WHERE "strId" = $1 AND "strTenantId" = $2`,
+    [line.id, tenantId],
+  );
+  return Number(rows?.[0]?.cost) || 0;
+}
+
 /** Columna de InventoryMovement que referencia al ítem según su tipo. */
 export function movementTarget(line: ResolvedStockLine): { strProductId?: string; strMaterialId?: string; strTransformedMaterialId?: string; strComboId?: string } {
   if (line.itemType === 'material') return { strMaterialId: line.id };
