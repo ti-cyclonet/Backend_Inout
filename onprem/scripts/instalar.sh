@@ -1,6 +1,7 @@
 #!/bin/sh
 # Instala InOut on-premise desde cero (o completa una instalación a medias).
-#   sh scripts/instalar.sh
+#   sh scripts/instalar.sh                       # construye las imágenes (requiere internet)
+#   sh scripts/instalar.sh --archivo imagenes.tar   # sin internet: carga las imágenes del paquete
 # 1) crea .env desde .env.example y genera las claves vacías,
 # 2) construye las imágenes, 3) levanta los servicios,
 # 4) asegura el superadministrador sembrado por Authoriza.
@@ -26,9 +27,16 @@ for var in DB_PASSWORD JWT_SECRET INTERNAL_API_KEY SUPERADMIN_PASSWORD; do
   fi
 done
 
-echo "Construyendo imágenes (la primera vez tarda varios minutos)..."
-dc build
-dc up -d
+if [ "${1:-}" = "--archivo" ]; then
+  [ -f "${2:-}" ] || { echo "No existe el archivo de imágenes: ${2:-}"; exit 1; }
+  echo "Cargando imágenes desde $2..."
+  docker load -i "$2"
+  dc up -d --no-build
+else
+  echo "Construyendo imágenes (la primera vez tarda varios minutos)..."
+  dc build
+  dc up -d
+fi
 esperar_authoriza
 esperar_inout
 
@@ -37,5 +45,6 @@ node_authoriza "$ONPREM_DIR/scripts/asegurar-superadmin.js" -e SUPERADMIN_PASSWO
 url=$(leer_env PUBLIC_URL)
 echo
 echo "InOut está corriendo en ${url:-http://localhost}"
-echo "Siguiente paso: crea la empresa y su usuario administrador con"
-echo "  sh scripts/crear-empresa.sh"
+echo "Siguientes pasos:"
+echo "  1. Instala la licencia que entrega CycloNet:  sh scripts/licencia.sh /ruta/al/archivo.lic"
+echo "  2. Crea la empresa y su administrador:        sh scripts/crear-empresa.sh"

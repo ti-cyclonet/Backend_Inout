@@ -8,10 +8,12 @@
 
 preguntar() {
   # preguntar VAR "Texto" [defecto]
-  eval "actual=\${$1:-}"
-  if [ -z "$actual" ]; then
+  # Definida (aunque vacía) = ya respondida, p. ej. en una instalación desatendida
+  if eval "[ -n \"\${$1+x}\" ]"; then
+    eval "actual=\${$1}"
+  else
     if [ -n "${3:-}" ]; then printf '%s [%s]: ' "$2" "$3"; else printf '%s: ' "$2"; fi
-    read -r actual
+    read -r actual || true
     [ -n "$actual" ] || actual="${3:-}"
   fi
   eval "$1=\$actual"

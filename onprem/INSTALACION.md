@@ -15,9 +15,20 @@ necesita salir a internet para operar.
 | `inout-api` | API de InOut. Las imágenes que se suben (productos, logo, comprobantes) se guardan en el servidor (volumen `inout-files`). |
 | `web` | nginx: sirve la aplicación web y reenvía `/api/auth/` a Authoriza y `/api/inventory/` a InOut, en el mismo origen. HTTP siempre; HTTPS si se ponen certificados. |
 
-Las imágenes se construyen desde los repositorios públicos de CycloNet
-(`Backend_Inout`, `Frontend_Inout`, `Backend_Authoriza`) en la versión indicada
-en `.env`.
+Hay dos formas de instalar y actualizar:
+
+- **Sin internet en el sitio (recomendada para clientes con conexión
+  inestable):** CycloNet arma un paquete con las imágenes ya construidas
+  (`scripts/empaquetar.sh`) y se lleva en USB o se descarga cuando haya red.
+  Ver [Instalación sin internet](#instalación-sin-internet).
+- **Con buena conexión:** las imágenes se construyen en el servidor desde los
+  repositorios públicos de CycloNet (`Backend_Inout`, `Frontend_Inout`,
+  `Backend_Authoriza`) en la versión indicada en `.env`.
+
+En el día a día InOut no necesita internet: el inicio de sesión, los usuarios
+y los roles los atiende el Authoriza local, y el plan (sector, funciones y
+cantidades) sale del **archivo de licencia** firmado que entrega CycloNet (ver
+[Licencia](#licencia)).
 
 ## Requisitos
 
@@ -26,9 +37,8 @@ en `.env`.
 - 2 vCPU, **4 GB de RAM** (la compilación del frontend es lo más pesado) y
   20 GB de disco.
 - Docker Engine 24+ con el plugin `docker compose` (v2).
-- Salida a internet **durante la instalación y las actualizaciones** (para
-  descargar las imágenes base, el código y las dependencias). Después InOut
-  funciona sin internet.
+- Internet solo si se construye en el servidor. Con el paquete de imágenes no
+  hace falta internet en ningún momento (solo Docker ya instalado).
 
 Instalar Docker en Ubuntu/Debian:
 
@@ -66,22 +76,101 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
    sh scripts/instalar.sh
    ```
 
-4. Crea la empresa y su usuario administrador:
+4. Instala la licencia (el archivo `.lic` que entrega CycloNet con el
+   instalable):
+
+   ```bash
+   sh scripts/licencia.sh /ruta/a/inout-empresa-2027-12-31.lic
+   ```
+
+   Sin licencia InOut no abre ninguna pantalla (solo la de licencia).
+
+5. Crea la empresa y su usuario administrador:
 
    ```bash
    sh scripts/crear-empresa.sh
    ```
 
    Pide la razón social, el documento, el correo y la contraseña del
-   administrador. La empresa queda con el plan **InOut On-Premise**: todos los
-   módulos, sin límites y sin facturación de CycloNet.
+   administrador. El plan, las funciones y los límites los define la licencia
+   (en Authoriza local la empresa queda con el paquete técnico INOUT ON-PREMISE,
+   sin facturación; no se cobra nada desde el servidor).
 
-5. Abre `PUBLIC_URL` en el navegador e inicia sesión con ese correo. Desde
+6. Abre `PUBLIC_URL` en el navegador e inicia sesión con ese correo. Desde
    **Usuarios** el administrador crea las cuentas del resto del equipo (entran
    con la contraseña temporal `1234567890` y el sistema les pide cambiarla).
 
 > Guarda una copia del archivo `.env` en un lugar seguro: tiene las claves de
 > la base de datos y de las sesiones. Sin él no se pueden restaurar los datos.
+
+## Instalación sin internet
+
+**En CycloNet** (con buena conexión, desde este repositorio):
+
+```bash
+cd Backend_Inout/onprem
+sh scripts/empaquetar.sh v2027.01      # rama o tag de los tres repositorios
+```
+
+Deja `dist/inout-onprem-v2027.01.tar.gz` (≈400 MB) con las cuatro imágenes y la
+carpeta `onprem/` con la versión ya fijada en `.env.example`.
+
+**En el sitio** (Docker ya instalado; el instalador de Docker también puede
+llevarse en la USB, ver la documentación de Docker para instalar paquetes .deb
+sin conexión):
+
+```bash
+tar -xzf inout-onprem-v2027.01.tar.gz
+cd inout-onprem-v2027.01/onprem
+cp .env.example .env && nano .env      # PUBLIC_URL y puertos
+sh scripts/instalar.sh --archivo imagenes.tar
+sh scripts/licencia.sh /media/usb/inout-empresa-2027-12-31.lic
+sh scripts/crear-empresa.sh
+```
+
+Para actualizar sin internet, lleva el paquete de la nueva versión y desde la
+carpeta de la instalación actual:
+
+```bash
+sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-v2027.02/onprem/imagenes.tar
+```
+
+Hace el respaldo, carga las imágenes, fija la versión en `.env` y reinicia.
+Si el paquete trae cambios en `docker-compose.yml`, `nginx/` o `scripts/`,
+cópialos sobre la instalación (sin tocar `.env`, `certs/` ni `respaldos/`)
+antes de correr `actualizar.sh`.
+
+## Licencia
+
+La gestión comercial va en la nube: el cliente tiene su contrato de InOut en
+Authoriza de CycloNet y paga sus facturas en FactoNet, como cualquier cliente.
+Con el instalable, CycloNet entrega un **archivo de licencia** (`.lic`) firmado
+a partir de ese contrato. Lleva el cliente, el sector del negocio, las
+funciones incluidas (`fCaja`, `fLotes`, `fMesas`…), las cantidades (`n*`) y la
+vigencia. El servidor solo verifica la firma: no necesita internet, y el
+archivo no se puede editar (si se modifica, deja de valer).
+
+- **Ver el estado:** `sh scripts/licencia.sh`, o en la app, en `/licencia`.
+- **Renovar o cambiar de plan:** CycloNet emite un archivo nuevo; se instala
+  con `sh scripts/licencia.sh archivo.lic` o desde la app (`/licencia`, solo
+  el administrador). Las funciones del plan se aplican en el siguiente minuto;
+  cada negocio sigue prendiendo o apagando las suyas en Configuración ›
+  Funciones de mi negocio.
+- **Aviso:** desde 15 días antes del vencimiento, la app avisa al entrar.
+- **Vencida o inválida:** bloqueo total. Nadie puede operar; solo se ve la
+  pantalla de licencia, donde el administrador instala la nueva. Los datos no se
+  tocan.
+- Atrasar la hora del servidor no extiende la vigencia.
+
+**Emitir una licencia (CycloNet):** con el contrato del cliente ACTIVO en
+Authoriza, y con la sesión de un `adminAuthoriza`:
+
+```bash
+ADMIN_TOKEN=<jwt> node scripts/emitir-licencia.js <contractId> 2027-12-31
+```
+
+Deja `inout-<cliente>-2027-12-31.lic` en la carpeta actual. Requiere
+`ONPREM_LICENSE_PRIVATE_KEY` (clave privada Ed25519) en el Authoriza de la nube.
 
 ## HTTPS (opcional)
 
@@ -134,7 +223,8 @@ sh scripts/respaldar.sh
 ```
 
 Crea `respaldos/AAAAMMDD-HHMMSS/` con las dos bases (`*.dump`), las imágenes
-subidas (`archivos.tar.gz`) y una copia del `.env`. **Copia esa carpeta fuera
+subidas (`archivos.tar.gz`), la licencia (`licencia.tar.gz`) y una copia del
+`.env`. **Copia esa carpeta fuera
 del servidor.** Para programarlo cada noche a las 2 a. m. (`crontab -e`):
 
 ```
@@ -174,6 +264,8 @@ que se configuren en `.env` (y el servidor tenga salida a internet):
 
 No hacen parte de la instalación: domicilios con Shotra, el portal de pagos
 FactoNet, la facturación de CycloNet y el MarketPlace público de la nube.
+Sin internet tampoco cargan los mapas (OpenStreetMap) ni los videos de
+productos enlazados a YouTube/Instagram; el resto de InOut funciona igual.
 
 Sin correo configurado, si un usuario olvida su contraseña, asígnale una nueva
 desde el servidor:
