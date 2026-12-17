@@ -1,3 +1,4 @@
+import { LotsModule } from '../lots/lots.module';
 import { Module } from '@nestjs/common';
 import { DiningModule } from '../dining/dining.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -29,7 +30,7 @@ import { SupplierLinksController } from './supplier-links/supplier-links.control
 
 
 @Module({
-  imports: [PaymentReferencesModule, 
+  imports: [LotsModule, PaymentReferencesModule, 
     TypeOrmModule.forFeature([Order, Product, InventoryMovement, OrderPayment, OrderSettings, GiftCard, GiftCardMovement, SupplierLink]),
     ProductsModule,
     UsageCountersModule,

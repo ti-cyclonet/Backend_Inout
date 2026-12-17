@@ -1,5 +1,7 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { LoyaltyService, SaleLoyalty } from '../loyalty/loyalty.service';
+import { LotsService } from '../lots/lots.service';
+import { LotPick } from '../lots/fefo';
 import { BUSINESS_GOAL, goalMonths, reportForViewer, reportRange, sellerReport, sellerSettingError } from './seller-report';
 import { SellerSetting } from './entities/seller-setting.entity';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -45,6 +47,7 @@ export class SalesService {
     private sellerSettingRepository: Repository<SellerSetting>,
     @Optional() private einvoicing?: EinvoicingService,
     @Optional() private loyalty?: LoyaltyService,
+    @Optional() private lots?: LotsService,
   ) {}
 
   private async generateInvoiceCode(tenantId: string): Promise<string> {
@@ -277,10 +280,34 @@ export class SalesService {
         });
       }
 
+      // Lotes (FEFO): de qué compra sale cada material de reventa. Las líneas
+      // resueltas van en el mismo orden que los ítems con producto (sin bonos).
+      const lineLots: (LotPick[] | null)[] = [];
+      if (this.lots) {
+        const stockItems = (Array.isArray(createDto.items) ? createDto.items : []).filter((i: any) => i?.productId && i.itemType !== 'gift_card');
+        const onHand = new Map<string, number>();
+        for (const [idx, line] of resolved.entries()) {
+          if (line.itemType !== 'material') { lineLots.push(null); continue; }
+          const before = onHand.has(line.id) ? onHand.get(line.id)! : Number(line.entity?.ingQuantity) || 0;
+          const picks = await this.lots.allocate(queryRunner.manager, tenantId, {
+            materialId: line.id, materialName: line.entity?.strName, quantity: line.baseQuantity, onHand: before,
+            preferredLotId: (stockItems[idx] as any)?.lotId || null,
+          }, { type: 'SALE', id: savedSale.strId, code: invoiceCode, customerId: createDto.customerId || null, customerName, date: typeof dtmDate === 'string' ? dtmDate : null });
+          onHand.set(line.id, before - line.baseQuantity);
+          lineLots.push(picks);
+          const item = stockItems[idx] as any;
+          if (item) item.lots = picks.filter((p) => p.lotId).map((p) => ({ lotId: p.lotId, code: p.code, expiration: p.expiration, quantity: p.quantity }));
+        }
+        if (lineLots.some((l) => l?.some((p) => p.lotId))) {
+          savedSale.items = createDto.items;
+          await queryRunner.manager.update(Sale, savedSale.strId, { items: createDto.items as any });
+        }
+      }
+
       // Descontar stock y registrar la salida de CADA ítem
       // (materiales de reventa: presentaciones convertidas a su unidad de stock)
       await applyStockDelta(queryRunner.manager, tenantId, resolved, { onHand: -1 });
-      for (const line of resolved) {
+      for (const [idx, line] of resolved.entries()) {
         await queryRunner.manager.save(InventoryMovement, {
           strTenantId: tenantId,
           ...movementTarget(line),
@@ -289,7 +316,7 @@ export class SalesService {
           fltQuantity: line.baseQuantity,
           fltUnitPrice: line.baseUnitPrice,
           strReferenceId: savedSale.strId,
-          strNotes: `Venta ${invoiceCode}`,
+          strNotes: `Venta ${invoiceCode}${LotsService.notes(lineLots[idx])}`.slice(0, 255),
           dtmDate: dtmDate
         });
       }
@@ -368,6 +395,9 @@ export class SalesService {
           dtmDate: today as any,
         });
       }
+
+      // Lotes: las unidades vuelven a los lotes de los que salieron
+      if (this.lots) await this.lots.reverse(manager, tenantId, 'SALE', sale.strId);
 
       // Puntos: se devuelven los redimidos y se quitan los ganados
       if (this.loyalty && (sale.intPointsEarned || sale.intPointsRedeemed)) {

@@ -42,6 +42,14 @@ export class PurchaseRecord {
   @Column({ type: 'boolean', default: false })
   bolVoided: boolean;
 
+  /** N° de lote del proveedor (opcional). */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  strLotCode: string | null;
+
+  /** Lo que queda del lote en stock (FEFO). null = compra anterior a los lotes en la venta. */
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  fltRemaining: number | null;
+
   @ManyToOne(() => Material)
   @JoinColumn({ name: 'strMaterialId' })
   material: Material;
