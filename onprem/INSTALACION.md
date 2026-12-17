@@ -15,9 +15,18 @@ necesita salir a internet para operar.
 | `inout-api` | API de InOut. Las imágenes que se suben (productos, logo, comprobantes) se guardan en el servidor (volumen `inout-files`). |
 | `web` | nginx: sirve la aplicación web y reenvía `/api/auth/` a Authoriza y `/api/inventory/` a InOut, en el mismo origen. HTTP siempre; HTTPS si se ponen certificados. |
 
-Las imágenes se construyen desde los repositorios públicos de CycloNet
-(`Backend_Inout`, `Frontend_Inout`, `Backend_Authoriza`) en la versión indicada
-en `.env`.
+Hay dos formas de instalar y actualizar:
+
+- **Sin internet en el sitio (recomendada para clientes con conexión
+  inestable):** CycloNet arma un paquete con las imágenes ya construidas
+  (`scripts/empaquetar.sh`) y se lleva en USB o se descarga cuando haya red.
+  Ver [Instalación sin internet](#instalación-sin-internet).
+- **Con buena conexión:** las imágenes se construyen en el servidor desde los
+  repositorios públicos de CycloNet (`Backend_Inout`, `Frontend_Inout`,
+  `Backend_Authoriza`) en la versión indicada en `.env`.
+
+En el día a día InOut no necesita internet: el inicio de sesión, los usuarios
+y los roles los atiende el Authoriza local.
 
 ## Requisitos
 
@@ -26,9 +35,8 @@ en `.env`.
 - 2 vCPU, **4 GB de RAM** (la compilación del frontend es lo más pesado) y
   20 GB de disco.
 - Docker Engine 24+ con el plugin `docker compose` (v2).
-- Salida a internet **durante la instalación y las actualizaciones** (para
-  descargar las imágenes base, el código y las dependencias). Después InOut
-  funciona sin internet.
+- Internet solo si se construye en el servidor. Con el paquete de imágenes no
+  hace falta internet en ningún momento (solo Docker ya instalado).
 
 Instalar Docker en Ubuntu/Debian:
 
@@ -82,6 +90,42 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
 
 > Guarda una copia del archivo `.env` en un lugar seguro: tiene las claves de
 > la base de datos y de las sesiones. Sin él no se pueden restaurar los datos.
+
+## Instalación sin internet
+
+**En CycloNet** (con buena conexión, desde este repositorio):
+
+```bash
+cd Backend_Inout/onprem
+sh scripts/empaquetar.sh v2027.01      # rama o tag de los tres repositorios
+```
+
+Deja `dist/inout-onprem-v2027.01.tar.gz` (≈400 MB) con las cuatro imágenes y la
+carpeta `onprem/` con la versión ya fijada en `.env.example`.
+
+**En el sitio** (Docker ya instalado; el instalador de Docker también puede
+llevarse en la USB, ver la documentación de Docker para instalar paquetes .deb
+sin conexión):
+
+```bash
+tar -xzf inout-onprem-v2027.01.tar.gz
+cd inout-onprem-v2027.01/onprem
+cp .env.example .env && nano .env      # PUBLIC_URL y puertos
+sh scripts/instalar.sh --archivo imagenes.tar
+sh scripts/crear-empresa.sh
+```
+
+Para actualizar sin internet, lleva el paquete de la nueva versión y desde la
+carpeta de la instalación actual:
+
+```bash
+sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-v2027.02/onprem/imagenes.tar
+```
+
+Hace el respaldo, carga las imágenes, fija la versión en `.env` y reinicia.
+Si el paquete trae cambios en `docker-compose.yml`, `nginx/` o `scripts/`,
+cópialos sobre la instalación (sin tocar `.env`, `certs/` ni `respaldos/`)
+antes de correr `actualizar.sh`.
 
 ## HTTPS (opcional)
 
@@ -174,6 +218,8 @@ que se configuren en `.env` (y el servidor tenga salida a internet):
 
 No hacen parte de la instalación: domicilios con Shotra, el portal de pagos
 FactoNet, la facturación de CycloNet y el MarketPlace público de la nube.
+Sin internet tampoco cargan los mapas (OpenStreetMap) ni los videos de
+productos enlazados a YouTube/Instagram; el resto de InOut funciona igual.
 
 Sin correo configurado, si un usuario olvida su contraseña, asígnale una nueva
 desde el servidor:
