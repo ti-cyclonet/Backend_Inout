@@ -40,7 +40,8 @@ export class PayablesService {
 
   // ───────────────────────── Registrar ─────────────────────────
 
-  async create(tenantId: string, actor: CashActor, dto: CreatePurchaseInvoiceDto) {
+  async create(tenantId: string, actor: CashActor, dto: CreatePurchaseInvoiceDto, opts: { onCredit?: boolean } = {}) {
+    const onCredit = opts.onCredit !== false;
     let totals;
     try {
       totals = invoiceTotals(dto.items, dto.discount, dto.tax, dto.charges);
@@ -67,7 +68,7 @@ export class PayablesService {
       const missing = ids.filter((id) => !byId.has(id));
       if (missing.length) throw new BadRequestException('Uno de los materiales no existe o fue eliminado.');
 
-      const term = dto.paymentTermDays ?? supplier.intPaymentTermDays ?? 0;
+      const term = onCredit ? dto.paymentTermDays ?? supplier.intPaymentTermDays ?? 0 : 0;
       const last = await manager.createQueryBuilder(PurchaseInvoice, 'i').where('i.tenantId = :tenantId', { tenantId })
         .orderBy('i.code', 'DESC').getOne();
       const invoice = await manager.save(PurchaseInvoice, manager.create(PurchaseInvoice, {
@@ -79,8 +80,8 @@ export class PayablesService {
         paymentTermDays: term,
         dueDate: dueDate(date, term),
         ...totals,
-        paid: 0,
-        status: invoiceStatus(totals.total, 0),
+        paid: onCredit ? 0 : totals.total,
+        status: invoiceStatus(totals.total, onCredit ? 0 : totals.total),
         notes: dto.notes?.trim() || null,
         createdByEmail: actor.email,
       }));

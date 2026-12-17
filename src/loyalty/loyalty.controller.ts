@@ -1,3 +1,4 @@
+import { ModuleGuard, RequireModule } from '../business-modules/module.guard';
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -8,8 +9,9 @@ import { LoyaltyService } from './loyalty.service';
 import { LoyaltyAdjustDto, LoyaltySettingsDto } from './dto/loyalty.dto';
 
 /** Programa de puntos de fidelización de los clientes del negocio. */
+@RequireModule('loyalty')
 @Controller('loyalty')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
 export class LoyaltyController {
   constructor(private readonly loyalty: LoyaltyService) {}
 

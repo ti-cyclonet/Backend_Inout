@@ -1,3 +1,4 @@
+import { ModuleGuard, RequireModule } from '../business-modules/module.guard';
 import { Controller, Get, Post, Patch, Put, Body, Param, Query, Req, UseGuards, UseInterceptors, Res, NotFoundException, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Request, Response } from 'express';
@@ -75,7 +76,8 @@ export class SalesController {
   }
 
   /** Ventas por vendedor en un período (?from=YYYY-MM-DD&to=YYYY-MM-DD; por defecto, el mes en curso). */
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
+  @RequireModule('sellers')
   @Get('by-seller')
   @Roles('admin', 'operator', 'viewer')
   bySeller(@GetTenantId() tenantId: string, @Req() req: Request, @Query('from') from?: string, @Query('to') to?: string) {
@@ -83,14 +85,16 @@ export class SalesController {
   }
 
   /** Comisión y meta mensual por vendedor, y la meta del negocio (sellerId NEGOCIO). */
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
+  @RequireModule('commissions')
   @Get('seller-settings')
   @Roles('admin', 'operator', 'viewer')
   sellerSettings(@GetTenantId() tenantId: string, @Req() req: Request) {
     return this.salesService.sellerSettings(tenantId, viewerOf(req));
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
+  @RequireModule('commissions')
   @Put('seller-settings/:sellerId')
   @Roles('admin')
   saveSellerSetting(@GetTenantId() tenantId: string, @Param('sellerId') sellerId: string, @Body() dto: SellerSettingDto, @Req() req: Request) {
@@ -98,7 +102,8 @@ export class SalesController {
   }
 
   /** Corregir el vendedor de una venta. Solo administrador. */
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ModuleGuard)
+  @RequireModule('sellers')
   @Patch(':id/seller')
   @Roles('admin')
   updateSeller(@Param('id') id: string, @Body() dto: UpdateSaleSellerDto, @GetTenantId() tenantId: string) {
