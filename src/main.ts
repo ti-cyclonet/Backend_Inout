@@ -5,6 +5,7 @@ import { installAuthorizaInternalKey } from './common/authoriza-internal-key';
 import * as express from 'express';
 import { DataSource } from 'typeorm';
 import { Client } from 'pg';
+import { ALLOWED_EXTENSIONS, isLocalStorage, localStorageDir } from './cloudinary/local-storage';
 
 async function bootstrap() {
   // Toda llamada a Authoriza lleva la clave interna (Authoriza exige sesión o clave).
@@ -51,6 +52,18 @@ async function bootstrap() {
   // Aumentar límite de payload para imágenes
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ limit: '10mb', extended: true }));
+
+  // On-premise (STORAGE_DRIVER=local): las imágenes subidas se sirven desde disco.
+  if (isLocalStorage()) {
+    const allowed = new RegExp(`\\.(${ALLOWED_EXTENSIONS.join('|')})$`, 'i');
+    app.use('/api/files', (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (!allowed.test(req.path)) return res.status(404).end();
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      next();
+    }, express.static(localStorageDir(), { dotfiles: 'deny', index: false, fallthrough: false }));
+    console.log(`Almacenamiento local de archivos en ${localStorageDir()}`);
+  }
 
   app.setGlobalPrefix('api');
 
