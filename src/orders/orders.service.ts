@@ -41,7 +41,7 @@ import { FulfillmentResult, resolveDeliveryOptions, resolveFulfillment } from '.
 import { choicesExtra, validateLineChoices } from '../products/product-choices';
 import { resolveOrderCustom, validateLineCustom } from './order-custom';
 import { groupComboLines } from '../combos/combo-lines';
-import { computeSaleProfit, SaleProfit } from '../common/sale-profit';
+import { computeSaleProfit, SaleProfit, stockUnitCost } from '../common/sale-profit';
 import { GiftCardsService, StoreCustomer } from './gift-cards/gift-cards.service';
 import { depositWithGiftCards, isGiftCardLine } from './gift-cards/gift-cards';
 import { resolveMenuExtras } from '../marketplace-config/menu-extras';
@@ -1039,7 +1039,8 @@ export class OrdersService {
             strType: 'IN',
             strReason: 'ADJUSTMENT',
             fltQuantity: line.baseQuantity,
-            fltUnitPrice: line.baseUnitPrice,
+            // Vuelve a su costo, no al precio de venta (el Kardex promedia las entradas)
+            fltUnitPrice: stockUnitCost(line) || line.baseUnitPrice,
             strReferenceId: order.id,
             strNotes: `Cancelación de pedido entregado ${order.orderCode}`,
             dtmDate: new Date(),
