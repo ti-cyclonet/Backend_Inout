@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException, HttpException, Logger } from '@nestjs/common';
+import { LotsService } from '../lots/lots.service';
+import { LotPick } from '../lots/fefo';
+import { Injectable, NotFoundException, BadRequestException, HttpException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, Between, In, Not } from 'typeorm';
 import { Order, OrderStatus } from './entities/order.entity';
@@ -74,6 +76,7 @@ export class OrdersService {
     private dining: DiningService,
     private supplierLinks: SupplierLinksService,
     private productsService: ProductsService,
+    @Optional() private lots?: LotsService,
   ) {}
 
   private readonly supplierLog = new Logger('TallerEnlazado');
@@ -1031,6 +1034,7 @@ export class OrdersService {
     if (newStatus === OrderStatus.CANCELLED && previousStatus === OrderStatus.DELIVERED) {
       const resolved = await resolveStockLines(this.dataSource.manager, tenantId, order.items, { skipMissing: true });
       await applyStockDelta(this.dataSource.manager, tenantId, resolved, { onHand: 1 });
+      if (this.lots) await this.lots.reverse(this.dataSource.manager, tenantId, 'ORDER', order.id);
       for (const line of resolved) {
         await this.inventoryMovementRepository.save(
           this.inventoryMovementRepository.create({
@@ -1054,8 +1058,22 @@ export class OrdersService {
     // reserva y el stock real nunca bajaba.
     if (newStatus === OrderStatus.DELIVERED) {
       const resolved = await resolveStockLines(this.dataSource.manager, tenantId, order.items, { skipMissing: true });
+      // Lotes (FEFO) de los materiales que salen con el pedido
+      const lineLots: (LotPick[] | null)[] = [];
+      if (this.lots) {
+        const onHand = new Map<string, number>();
+        for (const line of resolved) {
+          if (line.itemType !== 'material') { lineLots.push(null); continue; }
+          const before = onHand.has(line.id) ? onHand.get(line.id)! : Number(line.entity?.ingQuantity) || 0;
+          lineLots.push(await this.lots.allocate(this.dataSource.manager, tenantId,
+            { materialId: line.id, materialName: line.entity?.strName, quantity: line.baseQuantity, onHand: before },
+            { type: 'ORDER', id: order.id, code: order.orderCode, customerId: (order as any).customerId || null, customerName: (order as any).customerName || null },
+            { lock: false }));
+          onHand.set(line.id, before - line.baseQuantity);
+        }
+      }
       await applyStockDelta(this.dataSource.manager, tenantId, resolved, { onHand: -1, reserved: -1 });
-      for (const line of resolved) {
+      for (const [idx, line] of resolved.entries()) {
         await this.inventoryMovementRepository.save(
           this.inventoryMovementRepository.create({
             strTenantId: tenantId,
@@ -1065,7 +1083,7 @@ export class OrdersService {
             fltQuantity: line.baseQuantity,
             fltUnitPrice: line.baseUnitPrice,
             strReferenceId: order.id,
-            strNotes: `Pedido ${order.orderCode}`,
+            strNotes: `Pedido ${order.orderCode}${LotsService.notes(lineLots[idx])}`.slice(0, 255),
             dtmDate: new Date(),
           }),
         );

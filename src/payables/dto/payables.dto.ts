@@ -1,8 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID,
-  Max, MaxLength, Min, ValidateNested,
-} from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class PurchaseInvoiceItemDto {
   @IsUUID()
@@ -19,6 +16,12 @@ export class PurchaseInvoiceItemDto {
   @IsDateString()
   @IsOptional()
   expirationDate?: string;
+
+  /** N° de lote del proveedor (opcional). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  lotCode?: string;
 }
 
 export class CreatePurchaseInvoiceDto {

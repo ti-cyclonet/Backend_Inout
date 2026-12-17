@@ -167,7 +167,7 @@ export class MaterialsService {
       const DAY = 24 * 60 * 60 * 1000;
       queryBuilder = queryBuilder.andWhere(
         `material.strId IN (SELECT p."strMaterialId" FROM manufacturing.purchase_records p
-          WHERE p."strTenantId" = :tenantId AND (p."dtmExpirationDate" BETWEEN :expToday AND :expLimit
+          WHERE p."strTenantId" = :tenantId AND COALESCE(p."fltRemaining", 1) > 0 AND (p."dtmExpirationDate" BETWEEN :expToday AND :expLimit
             OR (p."dtmExpirationDate" >= :expSince AND p."dtmExpirationDate" < :expToday AND COALESCE(material.ingQuantity, 0) > 0)))`,
         { expToday: day(now), expLimit: day(new Date(now.getTime() + expiringDays * DAY)), expSince: day(new Date(now.getTime() - 30 * DAY)) },
       );
