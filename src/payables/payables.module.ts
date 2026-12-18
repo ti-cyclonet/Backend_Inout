@@ -1,3 +1,4 @@
+import { WithholdingsModule } from '../withholdings/withholdings.module';
 import { BusinessModulesModule } from '../business-modules/business-modules.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -9,7 +10,7 @@ import { PayablesService } from './payables.service';
 
 /** Factura de compra y cuentas por pagar a proveedores (usa CashService, que es global). */
 @Module({
-  imports: [BusinessModulesModule, TypeOrmModule.forFeature([PurchaseInvoice, SupplierPayment, Supplier])],
+  imports: [BusinessModulesModule, WithholdingsModule, TypeOrmModule.forFeature([PurchaseInvoice, SupplierPayment, Supplier])],
   controllers: [PayablesController],
   providers: [PayablesService],
 })

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNotEmpty, IsInt, Min, Max, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 
 export class CreateSupplierDto {
@@ -50,6 +50,18 @@ export class CreateSupplierDto {
   @MaxLength(500)
   @IsOptional()
   notes?: string;
+
+  /** No está obligado a facturar: sus compras llevan documento soporte. */
+  @IsBoolean()
+  @IsOptional()
+  requiresSupportDoc?: boolean;
+
+  /** Retenciones que se le practican por defecto (conceptos del maestro). */
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  withholdingConceptIds?: string[];
 }
 
 /** Editar: todo opcional. El estado no se cambia aquí (retirar = DELETE, que descuenta del plan). */

@@ -40,6 +40,8 @@ export class SuppliersService {
       intPaymentTermDays: createSupplierDto.paymentTermDays ?? 0,
       strCity: createSupplierDto.city?.trim() || null,
       strNotes: createSupplierDto.notes?.trim() || null,
+      blnRequiresSupportDoc: !!createSupplierDto.requiresSupportDoc,
+      jsnWithholdingConceptIds: createSupplierDto.withholdingConceptIds?.length ? [...new Set(createSupplierDto.withholdingConceptIds)] : null,
     });
 
     return this.supplierRepository.save(supplier);
@@ -67,6 +69,8 @@ export class SuppliersService {
       if (v !== undefined) (supplier as any)[to] = v;
     }
     if (dto.paymentTermDays !== undefined) supplier.intPaymentTermDays = dto.paymentTermDays;
+    if (dto.requiresSupportDoc !== undefined) supplier.blnRequiresSupportDoc = dto.requiresSupportDoc;
+    if (dto.withholdingConceptIds !== undefined) supplier.jsnWithholdingConceptIds = dto.withholdingConceptIds.length ? [...new Set(dto.withholdingConceptIds)] : null;
     return this.supplierRepository.save(supplier);
   }
 

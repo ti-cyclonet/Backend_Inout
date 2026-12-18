@@ -47,4 +47,12 @@ export class Supplier {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   strNotes: string | null;
+
+  /** No está obligado a facturar: sus compras llevan documento soporte (DS-00001). */
+  @Column({ type: 'boolean', default: false })
+  blnRequiresSupportDoc: boolean;
+
+  /** Retenciones que se le practican por defecto al comprarle. */
+  @Column({ type: 'jsonb', nullable: true })
+  jsnWithholdingConceptIds: string[] | null;
 }

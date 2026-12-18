@@ -1,3 +1,4 @@
+import type { AppliedWithholding } from '../../withholdings/withholdings.rules';
 import { Entity, PrimaryGeneratedColumn, Column, Unique } from 'typeorm';
 
 @Entity({ name: 'sales', schema: 'manufacturing' })
@@ -44,6 +45,13 @@ export class Sale {
 
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
   total: number;
+
+  /** Retenciones que le practicó el cliente (se recibe `total - withheldTotal`). */
+  @Column({ type: 'jsonb', nullable: true })
+  withholdings: AppliedWithholding[] | null;
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  withheldTotal: number;
 
   /** 'CONTADO' | 'CREDITO'. A crédito se genera una cuenta por cobrar. */
   @Column({ type: 'varchar', length: 10, default: 'CONTADO' })

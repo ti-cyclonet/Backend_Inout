@@ -28,10 +28,11 @@ export class CreatePurchaseInvoiceDto {
   @IsUUID()
   supplierId: string;
 
+  /** Obligatorio, salvo si el proveedor no factura (va el documento soporte). */
   @IsString()
-  @IsNotEmpty()
+  @IsOptional()
   @MaxLength(60)
-  supplierInvoiceNumber: string;
+  supplierInvoiceNumber?: string;
 
   @IsDateString()
   date: string;
@@ -62,6 +63,13 @@ export class CreatePurchaseInvoiceDto {
   @MaxLength(500)
   @IsOptional()
   notes?: string;
+
+  /** Retenciones a practicar (sin enviar: las del proveedor; [] = ninguna). */
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  withholdingConceptIds?: string[];
 
   @IsArray()
   @ArrayMinSize(1)
