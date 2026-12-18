@@ -5,7 +5,9 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { GetTenantId } from '../common/decorators/get-tenant-id.decorator';
 import { PromotionsService } from './promotions.service';
 import { PricingService } from './pricing.service';
-import { CreatePromotionDto, MarketplaceQuoteDto, QuoteDto, UpdatePromotionDto } from './dto/promotion.dto';
+import { CreatePromotionDto, MarketplaceQuoteDto, PanelQuoteDto, UpdatePromotionDto } from './dto/promotion.dto';
+import { PriceListsService } from '../price-lists/price-lists.service';
+import { BusinessModulesService } from '../business-modules/business-modules.service';
 import { FeatureGuard, RequireFeature } from '../usage-counters/guards/feature.guard';
 
 /**
@@ -18,6 +20,8 @@ export class PromotionsController {
   constructor(
     private readonly promotionsService: PromotionsService,
     private readonly pricingService: PricingService,
+    private readonly priceLists: PriceListsService,
+    private readonly modules: BusinessModulesService,
   ) {}
 
   /** Público: promociones en curso ahora en el MarketPlace (etiquetas en el catálogo). */
@@ -32,12 +36,18 @@ export class PromotionsController {
     return this.pricingService.priceLines(dto.tenantId, dto.items, 'MARKETPLACE', 'ENFORCE');
   }
 
-  /** Panel: precio sugerido (normal y con la mejor promoción vigente) para las líneas. */
+  /**
+   * Panel: precio sugerido para las líneas (normal, mejor promoción vigente
+   * y, con `customerId`, el de la lista de precios y el descuento del cliente).
+   */
   @Post('quote')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'operator', 'viewer')
-  quote(@GetTenantId() tenantId: string, @Body() dto: QuoteDto) {
-    return this.pricingService.priceLines(tenantId, dto.items, 'POS', 'ENFORCE');
+  async quote(@GetTenantId() tenantId: string, @Body() dto: PanelQuoteDto) {
+    const customer = dto.customerId && (await this.modules.isEnabledSafe(tenantId, 'priceLists'))
+      ? await this.priceLists.pricingFor(tenantId, dto.customerId)
+      : null;
+    return this.pricingService.priceLines(tenantId, dto.items, 'POS', 'ENFORCE', { customer });
   }
 
   @Get()

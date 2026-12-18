@@ -1,3 +1,7 @@
+import { PriceListsModule } from './price-lists/price-lists.module';
+import { PriceList } from './price-lists/entities/price-list.entity';
+import { PriceListItem } from './price-lists/entities/price-list-item.entity';
+import { CustomerPricing } from './price-lists/entities/customer-pricing.entity';
 import { InventoryDocumentsModule } from './inventory-documents/inventory-documents.module';
 import { InventoryDocument } from './inventory-documents/entities/inventory-document.entity';
 import { InventoryReason } from './inventory-documents/entities/inventory-reason.entity';
@@ -122,7 +126,7 @@ import { CashModule } from './cash/cash.module';
       username: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       schema: 'manufacturing',
-      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink, Collection, PaymentMethodConfig, CashSession, CashMovement, CashCut, PurchaseInvoice, SupplierPayment, SellerSetting, LoyaltySetting, LoyaltyAccount, LoyaltyMovement, LotAllocation, InventoryDocument, InventoryReason],
+      entities: [Material, MaterialImage, Activity, MaterialT, CompositionOne, Supplier, PurchaseRecord, Category, InventoryMovement, Product, ProductComposition, CompositionTwo, CompositionThree, ProductProduction, ProductionPlan, Sale, Customer, MarketplaceConfig, UsageCounter, TrainingSession, Order, Warehouse, WarehouseLocation, StockTransfer, PhysicalCount, CreditAccount, Receivable, ReceivablePayment, ReceivableVoucher, CreditSettings, OrderPayment, OrderSettings, TenantBranding, Combo, ComboComponent, ComboAssembly, Promotion, MarketplaceItemStat, GiftCard, GiftCardMovement, PlatformSetting, MarketFeatured, ItemBarcode, TenantModules, DiningTable, TableReservation, DiningSettingsEntity, TenantPaymentAccount, ProductReview, SupplierLink, Collection, PaymentMethodConfig, CashSession, CashMovement, CashCut, PurchaseInvoice, SupplierPayment, SellerSetting, LoyaltySetting, LoyaltyAccount, LoyaltyMovement, LotAllocation, InventoryDocument, InventoryReason, PriceList, PriceListItem, CustomerPricing],
       synchronize: true,
       ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
       extra: {
@@ -157,6 +161,7 @@ import { CashModule } from './cash/cash.module';
     LoyaltyModule,
     LotsModule,
     InventoryDocumentsModule,
+    PriceListsModule,
     CategoriesModule,
     ProductsModule,
     ProductionPlansModule,
