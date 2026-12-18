@@ -38,7 +38,7 @@ export const SECTOR_LABELS: Record<Sector, string> = {
 
 export type ModuleKey =
   | 'cash' | 'sellers' | 'commissions' | 'credit' | 'loyalty' | 'combos' | 'giftCards'
-  | 'payables' | 'lots' | 'delivery' | 'kitchen' | 'tables';
+  | 'payables' | 'lots' | 'stockDocs' | 'delivery' | 'kitchen' | 'tables';
 
 export type ModuleGroup = 'Ventas' | 'Clientes' | 'Inventario y compras' | 'Restaurante' | 'Entregas';
 
@@ -112,6 +112,12 @@ export const MODULES: ModuleDef[] = [
     sectors: 'all', defaultOn: ['health', 'restaurant'], available: true,
   },
   {
+    key: 'stockDocs', group: 'Inventario y compras', plan: 'fDocInventario',
+    name: 'Entradas y salidas con documento',
+    description: 'Cada ajuste, baja o entrada sin compra lleva consecutivo, motivo, comprobante y se puede anular.',
+    sectors: 'all', defaultOn: 'all', available: true,
+  },
+  {
     key: 'delivery', group: 'Entregas', plan: 'fDomicilios',
     name: 'Domicilios con Shotra',
     description: 'Pide el domiciliario para tus pedidos sin salir de InOut.',
@@ -141,6 +147,7 @@ export const PLAN_FEATURES: Record<string, string> = {
   fPuntos: 'Puntos de fidelización',
   fCuentasPorPagar: 'Cuentas por pagar',
   fLotes: 'Lotes y vencimientos',
+  fDocInventario: 'Entradas y salidas con documento',
   fDomicilios: 'Domicilios con Shotra',
   fCocina: 'Pantalla de cocina',
   fMesas: 'Mesas y reservas',
