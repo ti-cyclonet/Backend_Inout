@@ -4,11 +4,13 @@ import { Between, DataSource, EntityManager, In, IsNull, MoreThan } from 'typeor
 import { WithholdingConcept } from './entities/withholding-concept.entity';
 import { CreateWithholdingConceptDto, UpdateWithholdingConceptDto } from './dto/withholdings.dto';
 import {
-  AppliedWithholding, MAX_CONCEPTS, PRESETS, TYPE_LABEL, WithholdingConceptLike, WithholdingType, computeWithholdings, conceptError, round2,
+  AppliedWithholding, MAX_CONCEPTS, PERIOD_RATE_PARAM, PRESETS, PeriodTaxParams, TYPE_LABEL, UVT_PARAM, WithholdingConceptLike, WithholdingType,
+  computeWithholdings, conceptError, effectiveConcept, periodTaxParams, round2,
 } from './withholdings.rules';
 import { PurchaseInvoice } from '../payables/entities/purchase-invoice.entity';
 import { Supplier } from '../suppliers/entities/supplier.entity';
 import { Sale } from '../sales/entities/sale.entity';
+import { BusinessParamsService } from '../config/business-params.service';
 
 const num = (v: unknown) => Number(v) || 0;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,13 +26,29 @@ export interface PartyTotal { id: string | null; name: string; documentNumber: s
  */
 @Injectable()
 export class WithholdingsService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly params: BusinessParamsService,
+  ) {}
+
+  /** UVT y tarifas generales del período activo (de Authoriza). */
+  async period(tenantId: string): Promise<PeriodTaxParams> {
+    return periodTaxParams(await this.params.getParams(tenantId));
+  }
 
   // ── Maestro ──
 
   async list(tenantId: string) {
-    const rows = await this.dataSource.manager.find(WithholdingConcept, { where: { tenantId }, order: { type: 'ASC', name: 'ASC' } });
-    return { concepts: rows.map((r) => this.plain(r)), presets: PRESETS };
+    const [rows, period] = await Promise.all([
+      this.dataSource.manager.find(WithholdingConcept, { where: { tenantId }, order: { type: 'ASC', name: 'ASC' } }),
+      this.period(tenantId),
+    ]);
+    return {
+      concepts: rows.map((r) => this.plain(r, period)),
+      presets: PRESETS,
+      /** Lo que el período aporta (0 = no está configurado en sus parámetros). */
+      period: { ...period, params: { uvt: UVT_PARAM.label, fuente: PERIOD_RATE_PARAM.FUENTE!.label, ica: PERIOD_RATE_PARAM.ICA!.label } },
+    };
   }
 
   async create(tenantId: string, dto: CreateWithholdingConceptDto) {
@@ -41,9 +59,10 @@ export class WithholdingsService {
     await this.assertUniqueName(tenantId, dto.name);
     const row = await repo.save(repo.create({
       tenantId, type: dto.type, name: dto.name.trim(), dianCode: dto.dianCode?.trim() || null,
-      rate: String(dto.rate), minBase: String(round2(dto.minBase ?? 0)), appliesTo: dto.appliesTo, active: true,
+      usePeriodRate: !!dto.usePeriodRate, rate: dto.usePeriodRate ? null : String(dto.rate),
+      minBaseUvt: String(round2(dto.minBaseUvt ?? 0)), appliesTo: dto.appliesTo, active: true,
     }));
-    return this.plain(row);
+    return this.plain(row, await this.period(tenantId));
   }
 
   async update(tenantId: string, id: string, dto: UpdateWithholdingConceptDto) {
@@ -53,8 +72,9 @@ export class WithholdingsService {
     const next = {
       type: row.type,
       name: dto.name !== undefined ? dto.name.trim() : row.name,
-      rate: dto.rate !== undefined ? dto.rate : num(row.rate),
-      minBase: dto.minBase !== undefined ? dto.minBase : num(row.minBase),
+      usePeriodRate: dto.usePeriodRate !== undefined ? dto.usePeriodRate : row.usePeriodRate,
+      rate: dto.rate !== undefined ? dto.rate : row.rate === null ? null : num(row.rate),
+      minBaseUvt: dto.minBaseUvt !== undefined ? dto.minBaseUvt : num(row.minBaseUvt),
       appliesTo: dto.appliesTo ?? row.appliesTo,
       dianCode: dto.dianCode !== undefined ? dto.dianCode.trim() || null : row.dianCode,
     };
@@ -62,10 +82,11 @@ export class WithholdingsService {
     if (err) throw new BadRequestException(err);
     if (next.name.toLowerCase() !== row.name.toLowerCase()) await this.assertUniqueName(tenantId, next.name, id);
     Object.assign(row, {
-      name: next.name, rate: String(next.rate), minBase: String(round2(next.minBase)), appliesTo: next.appliesTo, dianCode: next.dianCode,
+      name: next.name, usePeriodRate: !!next.usePeriodRate, rate: next.usePeriodRate || next.rate === null ? null : String(next.rate),
+      minBaseUvt: String(round2(next.minBaseUvt)), appliesTo: next.appliesTo, dianCode: next.dianCode,
       ...(dto.active !== undefined ? { active: dto.active } : {}),
     });
-    return this.plain(await repo.save(row));
+    return this.plain(await repo.save(row), await this.period(tenantId));
   }
 
   private async assertUniqueName(tenantId: string, name: string, exceptId?: string) {
@@ -83,13 +104,15 @@ export class WithholdingsService {
    */
   async resolve(
     manager: EntityManager, tenantId: string, ids: string[] | null | undefined, side: 'COMPRAS' | 'VENTAS', amounts: { taxable: number; tax: number },
+    params?: Record<string, any>,
   ): Promise<AppliedWithholding[]> {
     const unique = [...new Set((ids || []).filter(Boolean))];
     if (!unique.length) return [];
     const rows = await manager.find(WithholdingConcept, { where: { id: In(unique), tenantId } });
     if (rows.length !== unique.length) throw new BadRequestException('Una de las retenciones no existe.');
     try {
-      return computeWithholdings(rows.map((r) => this.like(r)), side, amounts);
+      const period = params ? periodTaxParams(params) : await this.period(tenantId);
+      return computeWithholdings(rows.map((r) => this.like(r)), side, amounts, period);
     } catch (e: any) {
       throw new BadRequestException(e.message);
     }
@@ -189,10 +212,22 @@ export class WithholdingsService {
   }
 
   private like(r: WithholdingConcept): WithholdingConceptLike {
-    return { id: r.id, type: r.type, name: r.name, dianCode: r.dianCode, rate: num(r.rate), minBase: num(r.minBase), appliesTo: r.appliesTo, active: r.active };
+    return {
+      id: r.id, type: r.type, name: r.name, dianCode: r.dianCode, rate: r.rate === null ? null : num(r.rate), usePeriodRate: !!r.usePeriodRate,
+      minBaseUvt: num(r.minBaseUvt), appliesTo: r.appliesTo, active: r.active,
+    };
   }
 
-  private plain(r: WithholdingConcept) {
-    return { ...this.like(r), typeLabel: TYPE_LABEL[r.type] };
+  /** El concepto con lo que vale hoy: tarifa efectiva y base mínima en pesos (o qué le falta al período). */
+  private plain(r: WithholdingConcept, period: PeriodTaxParams) {
+    const like = this.like(r);
+    const eff = effectiveConcept(like, period);
+    return {
+      ...like,
+      typeLabel: TYPE_LABEL[r.type],
+      effectiveRate: 'problem' in eff ? null : eff.rate,
+      minBase: 'problem' in eff ? null : eff.minBase,
+      problem: 'problem' in eff ? eff.problem : null,
+    };
   }
 }

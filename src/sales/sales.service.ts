@@ -221,7 +221,7 @@ export class SalesService {
       const withholdings = createDto.withholdingConceptIds?.length && this.withholdingsSvc
         ? await this.withholdingsSvc.resolve(queryRunner.manager, tenantId, createDto.withholdingConceptIds, 'VENTAS', {
           taxable: Math.round((total - (tax || 0)) * 100) / 100, tax: tax || 0,
-        })
+        }, params)
         : [];
       const withheld = withheldTotal(withholdings);
       const rest = Math.round((total - (redeem?.value || 0) - withheld) * 100) / 100;

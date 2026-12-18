@@ -11,11 +11,16 @@ export class CreateWithholdingConceptDto {
   @IsOptional() @IsString() @MaxLength(20)
   dianCode?: string;
 
-  @IsNumber() @Min(0.0001) @Max(100)
-  rate: number;
+  /** Tarifa propia (no va si usa la del período). */
+  @IsOptional() @IsNumber() @Min(0.0001) @Max(100)
+  rate?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
-  minBase?: number;
+  @IsOptional() @IsBoolean()
+  usePeriodRate?: boolean;
+
+  /** Base mínima en UVT. */
+  @IsOptional() @IsNumber() @Min(0) @Max(100000)
+  minBaseUvt?: number;
 
   @IsIn(WITHHOLDING_SIDES as unknown as string[])
   appliesTo: WithholdingSide;
@@ -31,8 +36,11 @@ export class UpdateWithholdingConceptDto {
   @IsOptional() @IsNumber() @Min(0.0001) @Max(100)
   rate?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
-  minBase?: number;
+  @IsOptional() @IsBoolean()
+  usePeriodRate?: boolean;
+
+  @IsOptional() @IsNumber() @Min(0) @Max(100000)
+  minBaseUvt?: number;
 
   @IsOptional() @IsIn(WITHHOLDING_SIDES as unknown as string[])
   appliesTo?: WithholdingSide;

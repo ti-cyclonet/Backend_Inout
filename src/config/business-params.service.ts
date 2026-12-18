@@ -41,6 +41,8 @@ const PLAN_COST_TTL_MS = 10 * 60 * 1000;
  * - DIAS_VIGENCIA_COTIZACION: días de vigencia de cotización (default 15)
  * - INCLUIR_PLAN_INOUT (Sí/No): suma el valor mensual del plan pago de InOut
  *   a los costos indirectos del costeo (default No)
+ * - VALOR_UVT: valor de la UVT del año; pasa a pesos las bases mínimas de las retenciones (default 0)
+ * - RETENCION_FUENTE / RETENCION_ICA: tarifa general (%) de las retenciones con «tarifa del período» (default 0)
  */
 @Injectable()
 export class BusinessParamsService {
@@ -62,6 +64,10 @@ export class BusinessParamsService {
     PUNTOS_POR_PESO: 10000,
     DIAS_VIGENCIA_COTIZACION: 15,
     INCLUIR_PLAN_INOUT: false,
+    // Retenciones: 0 = no configurado en el período
+    VALOR_UVT: 0,
+    RETENCION_FUENTE: 0,
+    RETENCION_ICA: 0,
   };
 
   /** Valor mensual del plan de InOut por tenant (Authoriza), con caché corta. */

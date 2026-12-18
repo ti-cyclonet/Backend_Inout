@@ -1,7 +1,10 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { WithholdingSide, WithholdingType } from '../withholdings.rules';
 
-/** Concepto de retención del negocio (maestro): tipo, tarifa, base mínima y código DIAN. */
+/**
+ * Concepto de retención del negocio (maestro): tipo, tarifa (propia o la del
+ * período), base mínima en UVT y código DIAN.
+ */
 @Entity({ name: 'withholding_concepts', schema: 'manufacturing' })
 @Index(['tenantId', 'active'])
 export class WithholdingConcept {
@@ -22,13 +25,17 @@ export class WithholdingConcept {
   @Column({ type: 'varchar', length: 20, nullable: true })
   dianCode: string | null;
 
-  /** Tarifa en %. */
-  @Column({ type: 'numeric', precision: 8, scale: 4 })
-  rate: string;
+  /** Tarifa propia en %; null si usa la del período. */
+  @Column({ type: 'numeric', precision: 8, scale: 4, nullable: true })
+  rate: string | null;
 
-  /** Base mínima en pesos (desde la que se retiene). */
-  @Column({ type: 'numeric', precision: 14, scale: 2, default: 0 })
-  minBase: string;
+  /** Usa la tarifa general del período (RETENCION_FUENTE / RETENCION_ICA). */
+  @Column({ type: 'boolean', default: false })
+  usePeriodRate: boolean;
+
+  /** Base mínima en UVT; se pasa a pesos con VALOR_UVT del período. */
+  @Column({ type: 'numeric', precision: 10, scale: 2, default: 0 })
+  minBaseUvt: string;
 
   /** COMPRAS | VENTAS | AMBAS */
   @Column({ type: 'varchar', length: 8, default: 'AMBAS' })
