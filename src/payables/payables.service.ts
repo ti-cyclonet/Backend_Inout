@@ -8,6 +8,8 @@ import { Supplier } from '../suppliers/entities/supplier.entity';
 import { Material } from '../materials/entities/material.entity';
 import { InventoryMovement } from '../inventory-movements/entities/inventory-movement.entity';
 import { CashActor, CashService } from '../cash/cash.service';
+import { WithholdingsService } from '../withholdings/withholdings.service';
+import { withheldTotal } from '../withholdings/withholdings.rules';
 import { CreatePurchaseInvoiceDto, SupplierPaymentDto, VoidPurchaseInvoiceDto } from './dto/payables.dto';
 import {
   aging, dayKey, daysToDue, dueDate, invoiceStatus, invoiceTotals, nextCode, paymentError, reverseEntry, round2, weightedEntry,
@@ -36,11 +38,12 @@ export class PayablesService {
     @InjectRepository(Supplier) private readonly suppliers: Repository<Supplier>,
     private readonly dataSource: DataSource,
     private readonly cash: CashService,
+    private readonly withholdingsSvc: WithholdingsService,
   ) {}
 
   // ───────────────────────── Registrar ─────────────────────────
 
-  async create(tenantId: string, actor: CashActor, dto: CreatePurchaseInvoiceDto, opts: { onCredit?: boolean } = {}) {
+  async create(tenantId: string, actor: CashActor, dto: CreatePurchaseInvoiceDto, opts: { onCredit?: boolean; withholdings?: boolean } = {}) {
     const onCredit = opts.onCredit !== false;
     let totals;
     try {
@@ -48,19 +51,42 @@ export class PayablesService {
     } catch (e: any) {
       throw new BadRequestException(e.message);
     }
-    const number = dto.supplierInvoiceNumber.trim();
-    if (!number) throw new BadRequestException('Escribe el número de la factura del proveedor.');
+    const typed = (dto.supplierInvoiceNumber || '').trim();
     const date = dayKey(dto.date);
+    if (!opts.withholdings && dto.withholdingConceptIds?.length) {
+      throw new BadRequestException('Las retenciones están desactivadas en tu negocio. Actívalas en Configuración › Funciones de mi negocio.');
+    }
 
     return this.dataSource.transaction(async (manager) => {
       await lockTenant(manager, tenantId, 'purchase-invoices');
       const supplier = await manager.findOne(Supplier, { where: { strId: dto.supplierId, strTenantId: tenantId } });
       if (!supplier || supplier.strStatus !== 'active') throw new BadRequestException('Elige un proveedor activo.');
 
-      const dup = await manager.createQueryBuilder(PurchaseInvoice, 'i')
-        .where('i.tenantId = :tenantId AND i.supplierId = :sid AND i.status <> :void', { tenantId, sid: supplier.strId, void: 'ANULADA' })
-        .andWhere('LOWER(i.supplierInvoiceNumber) = LOWER(:n)', { n: number }).getOne();
-      if (dup) throw new BadRequestException(`La factura ${number} de ${supplier.strName} ya está registrada (${dup.code}).`);
+      // Proveedor que no factura: la compra lleva documento soporte con consecutivo propio
+      let supportDocCode: string | null = null;
+      if (opts.withholdings && supplier.blnRequiresSupportDoc) {
+        const lastDs = await manager.createQueryBuilder(PurchaseInvoice, 'i')
+          .where('i.tenantId = :tenantId AND i.supportDocCode IS NOT NULL', { tenantId })
+          .orderBy('i.supportDocCode', 'DESC').getOne();
+        supportDocCode = nextCode('DS', lastDs?.supportDocCode);
+      }
+      if (!typed && !supportDocCode) throw new BadRequestException('Escribe el número de la factura del proveedor.');
+      const number = typed || supportDocCode!;
+      if (typed) {
+        const dup = await manager.createQueryBuilder(PurchaseInvoice, 'i')
+          .where('i.tenantId = :tenantId AND i.supplierId = :sid AND i.status <> :void', { tenantId, sid: supplier.strId, void: 'ANULADA' })
+          .andWhere('LOWER(i.supplierInvoiceNumber) = LOWER(:n)', { n: number }).getOne();
+        if (dup) throw new BadRequestException(`La factura ${number} de ${supplier.strName} ya está registrada (${dup.code}).`);
+      }
+
+      // Retenciones: las elegidas o, si no se enviaron, las del proveedor
+      const conceptIds = opts.withholdings ? dto.withholdingConceptIds ?? supplier.jsnWithholdingConceptIds ?? [] : [];
+      const withholdings = await this.withholdingsSvc.resolve(manager, tenantId, conceptIds, 'COMPRAS', {
+        taxable: round2(totals.subtotal - totals.discount), tax: totals.tax,
+      });
+      const withheld = withheldTotal(withholdings);
+      const net = round2(totals.total - withheld);
+      if (net < 0) throw new BadRequestException('Las retenciones no pueden superar el total de la factura.');
 
       const ids = [...new Set(dto.items.map((i) => i.materialId))];
       const materials = await manager.find(Material, { where: { strId: In(ids), strTenantId: tenantId }, lock: { mode: 'pessimistic_write' } });
@@ -80,8 +106,11 @@ export class PayablesService {
         paymentTermDays: term,
         dueDate: dueDate(date, term),
         ...totals,
-        paid: onCredit ? 0 : totals.total,
-        status: invoiceStatus(totals.total, onCredit ? 0 : totals.total),
+        withholdings: withholdings.length ? withholdings : null,
+        withheldTotal: withheld,
+        supportDocCode,
+        paid: onCredit ? 0 : net,
+        status: invoiceStatus(net, onCredit ? 0 : net),
         notes: dto.notes?.trim() || null,
         createdByEmail: actor.email,
       }));
@@ -134,7 +163,7 @@ export class PayablesService {
     const bySupplier = new Map<string, { supplierId: string; name: string; balance: number; overdue: number; invoices: number; nextDue: string | null }>();
     let total = 0, overdue = 0, dueSoon = 0;
     for (const inv of open) {
-      const balance = round2(num(inv.total) - num(inv.paid));
+      const balance = round2(this.net(inv) - num(inv.paid));
       const a = aging(inv.dueDate, today);
       total += balance;
       if (a === 'VENCIDA') overdue += balance;
@@ -187,7 +216,7 @@ export class PayablesService {
     const inv = await this.find(tenantId, id);
     if (inv.status === 'ANULADA') throw new BadRequestException('La factura está anulada.');
     const amount = round2(dto.amount);
-    const err = paymentError(amount, num(inv.total) - num(inv.paid));
+    const err = paymentError(amount, this.net(inv) - num(inv.paid));
     if (err) throw new BadRequestException(err);
     const resolved = await this.cash.resolvePayment(tenantId, dto.method, dto.paymentMethodId, dto.reference);
     const supplier = await this.suppliers.findOne({ where: { strId: inv.supplierId, strTenantId: tenantId } });
@@ -212,7 +241,7 @@ export class PayablesService {
         await lockTenant(manager, tenantId, 'purchase-invoices');
         const fresh = await manager.findOne(PurchaseInvoice, { where: { id: inv.id, tenantId } });
         if (!fresh || fresh.status === 'ANULADA') throw new BadRequestException('La factura está anulada.');
-        const again = paymentError(amount, num(fresh.total) - num(fresh.paid));
+        const again = paymentError(amount, this.net(fresh) - num(fresh.paid));
         if (again) throw new BadRequestException(again);
         const last = await manager.createQueryBuilder(SupplierPayment, 'p').where('p.tenantId = :tenantId', { tenantId })
           .orderBy('p.code', 'DESC').getOne();
@@ -232,7 +261,7 @@ export class PayablesService {
           createdByEmail: actor.email,
         }));
         fresh.paid = round2(num(fresh.paid) + amount);
-        fresh.status = invoiceStatus(num(fresh.total), fresh.paid);
+        fresh.status = invoiceStatus(this.net(fresh), fresh.paid);
         await manager.save(PurchaseInvoice, fresh);
         return { payment: this.plainPayment(payment), invoice: this.plain(fresh, supplier?.strName) };
       });
@@ -325,8 +354,13 @@ export class PayablesService {
     return new Map(rows.map((s) => [s.strId, s.strName]));
   }
 
+  /** Lo que se le paga al proveedor: el total menos las retenciones. */
+  private net(i: PurchaseInvoice): number {
+    return round2(num(i.total) - num(i.withheldTotal));
+  }
+
   private plain(i: PurchaseInvoice, supplierName?: string | null) {
-    const total = num(i.total), paid = num(i.paid);
+    const total = num(i.total), paid = num(i.paid), net = this.net(i);
     const open = i.status === 'PENDIENTE' || i.status === 'PARCIAL';
     const today = todayCo();
     return {
@@ -343,8 +377,13 @@ export class PayablesService {
       tax: num(i.tax),
       charges: num(i.charges),
       total,
+      withholdings: i.withholdings || [],
+      withheldTotal: num(i.withheldTotal),
+      /** A pagar al proveedor (total − retenciones). */
+      netTotal: net,
+      supportDocCode: i.supportDocCode,
       paid,
-      balance: open ? round2(total - paid) : 0,
+      balance: open ? round2(net - paid) : 0,
       status: i.status,
       aging: open ? aging(i.dueDate, today) : null,
       daysToDue: open ? daysToDue(i.dueDate, today) : null,

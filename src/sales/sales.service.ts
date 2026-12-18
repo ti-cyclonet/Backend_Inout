@@ -1,3 +1,5 @@
+import { WithholdingsService } from '../withholdings/withholdings.service';
+import { withheldTotal } from '../withholdings/withholdings.rules';
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { LoyaltyService, SaleLoyalty } from '../loyalty/loyalty.service';
 import { BusinessModulesService } from '../business-modules/business-modules.service';
@@ -52,6 +54,7 @@ export class SalesService {
     @Optional() private lots?: LotsService,
     @Optional() private modules?: BusinessModulesService,
     @Optional() private priceLists?: PriceListsService,
+    @Optional() private withholdingsSvc?: WithholdingsService,
   ) {}
 
   private async generateInvoiceCode(tenantId: string): Promise<string> {
@@ -112,9 +115,13 @@ export class SalesService {
   async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null, userEmail?: string | null) {
     createDto.dtmDate = this.saleDay(createDto.dtmDate);
     // Funciones de mi negocio que cambian la venta (apagadas: no se aplican)
-    const [lotsOn, loyaltyOn, sellersOn, priceListsOn] = this.modules
-      ? await Promise.all((['lots', 'loyalty', 'sellers', 'priceLists'] as const).map((k) => this.modules!.isEnabledSafe(tenantId, k)))
-      : [true, true, true, true];
+    const [lotsOn, loyaltyOn, sellersOn, priceListsOn, withholdingsOn] = this.modules
+      ? await Promise.all((['lots', 'loyalty', 'sellers', 'priceLists', 'withholdings'] as const).map((k) => this.modules!.isEnabledSafe(tenantId, k)))
+      : [true, true, true, true, true];
+    if (createDto.withholdingConceptIds?.length) {
+      if (!withholdingsOn || !this.withholdingsSvc) throw new BadRequestException('Las retenciones están desactivadas en tu negocio. Actívalas en Configuración › Funciones de mi negocio.');
+      if (createDto.paymentType === 'CREDITO') throw new BadRequestException('Las retenciones del cliente se registran en ventas de contado.');
+    }
     if (!sellersOn) { createDto.sellerId = undefined; createDto.sellerName = undefined; }
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -210,7 +217,15 @@ export class SalesService {
         if (!this.loyalty || !loyaltyOn) throw new BadRequestException('El programa de puntos no está disponible.');
         redeem = await this.loyalty.prepareRedemption(queryRunner.manager, tenantId, createDto.customerId, createDto.redeemPoints, total);
       }
-      const rest = Math.round((total - (redeem?.value || 0)) * 100) / 100;
+      // Retenciones que practica el cliente: se recibe el total menos ellas
+      const withholdings = createDto.withholdingConceptIds?.length && this.withholdingsSvc
+        ? await this.withholdingsSvc.resolve(queryRunner.manager, tenantId, createDto.withholdingConceptIds, 'VENTAS', {
+          taxable: Math.round((total - (tax || 0)) * 100) / 100, tax: tax || 0,
+        })
+        : [];
+      const withheld = withheldTotal(withholdings);
+      const rest = Math.round((total - (redeem?.value || 0) - withheld) * 100) / 100;
+      if (rest < -0.005) throw new BadRequestException('Las retenciones y los puntos superan el total de la venta.');
 
       // Medios configurados por el negocio: se validan y mandan su tipo base
       let single: ResolvedPayment | null = null;
@@ -251,6 +266,8 @@ export class SalesService {
         tax: tax || 0,
         discount: discount || 0,
         total: total,
+        withholdings: withholdings.length ? withholdings : null,
+        withheldTotal: withheld,
         paymentType: createDto.paymentType === 'CREDITO' ? 'CREDITO' : 'CONTADO',
         paymentMethod: createDto.paymentType === 'CREDITO' ? null : redeem && rest <= 0 ? POINTS_METHOD : split ? MIXED_METHOD : (single?.kind || 'EFECTIVO'),
         payments: split,
