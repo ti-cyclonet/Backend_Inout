@@ -1,0 +1,204 @@
+# Arma el instalador sin internet de InOut en sitio, lo firma y lo sube al bucket
+# privado de S3 de donde Authoriza da los enlaces de descarga.
+# Pasos de AWS y de GitHub para dejarlo funcionando: onprem/DISTRIBUCION.md
+#
+#  - Tag `onprem-v1.2.0` en este repo -> versión 1.2.0. InOut API sale del commit
+#    del tag; web y Authoriza de las variables ONPREM_FRONTEND_REF /
+#    ONPREM_AUTHORIZA_REF (por defecto master). El mensaje del tag anotado son las notas.
+#  - A mano (Actions > "InOut en sitio: paquete" > Run workflow) con la versión y
+#    la rama/tag/commit de cada repositorio.
+# Cada repo se fija a su commit exacto (queda en version.json y versiones.json).
+name: 'InOut en sitio: paquete'
+
+on:
+  push:
+    tags: ['onprem-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión del paquete (p. ej. 1.2.0)'
+        required: true
+      inout_ref:
+        description: 'Backend_Inout: rama, tag o commit'
+        default: master
+      frontend_ref:
+        description: 'Frontend_Inout: rama, tag o commit'
+        default: master
+      authoriza_ref:
+        description: 'Backend_Authoriza: rama, tag o commit'
+        default: master
+      notas:
+        description: 'Notas de la versión (qué trae)'
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write # rol de AWS por OIDC, sin llaves guardadas
+
+concurrency:
+  group: onprem-paquete
+  cancel-in-progress: false
+
+jobs:
+  paquete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # El environment guarda la llave de firma; puede exigir aprobación (ver DISTRIBUCION.md)
+    environment: onprem-distribucion
+    env:
+      BUCKET: ${{ vars.ONPREM_S3_BUCKET }}
+      VIGENTES: ${{ vars.ONPREM_VERSIONES_VIGENTES || '3' }}
+    steps:
+      - name: Datos de la versión
+        id: v
+        env:
+          EVENTO: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_INOUT: ${{ inputs.inout_ref }}
+          IN_FRONTEND: ${{ inputs.frontend_ref }}
+          IN_AUTHORIZA: ${{ inputs.authoriza_ref }}
+          VAR_FRONTEND: ${{ vars.ONPREM_FRONTEND_REF }}
+          VAR_AUTHORIZA: ${{ vars.ONPREM_AUTHORIZA_REF }}
+        run: |
+          set -eu
+          if [ "$EVENTO" = push ]; then
+            version="${REF_NAME#onprem-v}"
+            inout="$GITHUB_SHA"
+            frontend="${VAR_FRONTEND:-master}"
+            authoriza="${VAR_AUTHORIZA:-master}"
+          else
+            version="$IN_VERSION"; inout="$IN_INOUT"; frontend="$IN_FRONTEND"; authoriza="$IN_AUTHORIZA"
+          fi
+          case "$version" in
+            ''|*[!A-Za-z0-9._-]*) echo "::error::Versión inválida: '$version'"; exit 1 ;;
+          esac
+          [ -n "$BUCKET" ] || { echo "::error::Falta la variable ONPREM_S3_BUCKET (ver onprem/DISTRIBUCION.md)"; exit 1; }
+          {
+            echo "version=$version"
+            echo "inout=$inout"
+            echo "frontend=$frontend"
+            echo "authoriza=$authoriza"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.v.outputs.inout }}
+          fetch-depth: 0
+
+      - name: Notas de la versión
+        env:
+          EVENTO: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_NOTAS: ${{ inputs.notas }}
+        run: |
+          if [ "$EVENTO" = push ]; then
+            git tag -l --format='%(contents)' "$REF_NAME" > "$RUNNER_TEMP/notas.txt"
+          else
+            printf '%s\n' "$IN_NOTAS" > "$RUNNER_TEMP/notas.txt"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.ONPREM_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.ONPREM_AWS_REGION || 'us-east-1' }}
+
+      - name: La versión no debe existir ya en S3
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if aws s3api head-object --bucket "$BUCKET" --key "inout/$VERSION/inout-onprem-$VERSION.tar.gz" >/dev/null 2>&1; then
+            echo "::error::La versión $VERSION ya está publicada. Usa otro número de versión."
+            exit 1
+          fi
+
+      - name: Construir y firmar el paquete
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          INOUT_GIT_REF: ${{ steps.v.outputs.inout }}
+          FRONTEND_GIT_REF: ${{ steps.v.outputs.frontend }}
+          AUTHORIZA_GIT_REF: ${{ steps.v.outputs.authoriza }}
+          LLAVE: ${{ secrets.ONPREM_LICENSE_PRIVATE_KEY }}
+        run: |
+          set -eu
+          [ -n "$LLAVE" ] || { echo "::error::Falta el secreto ONPREM_LICENSE_PRIVATE_KEY en el environment onprem-distribucion"; exit 1; }
+          umask 077
+          printf '%s\n' "$LLAVE" | sed 's/\\n/\n/g' > "$RUNNER_TEMP/llave.pem"
+          PAQUETE_LLAVE_PRIVADA="$RUNNER_TEMP/llave.pem" sh onprem/scripts/empaquetar.sh "$VERSION"
+
+          # Firma del archivo completo (para comprobarlo antes de descomprimir)
+          cd onprem/dist
+          archivo="inout-onprem-$VERSION.tar.gz"
+          sha=$(sha256sum "$archivo" | cut -d' ' -f1)
+          printf 'inout-onprem:%s:paquete:%s' "$VERSION" "$sha" > "$RUNNER_TEMP/mensaje"
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/llave.pem" -rawin -in "$RUNNER_TEMP/mensaje" -out "$RUNNER_TEMP/firma"
+          firma=$(base64 -w0 < "$RUNNER_TEMP/firma")
+          printf 'version=%s\nsha256=%s\nfirma=%s\n' "$VERSION" "$sha" "$firma" > "$archivo.firma"
+          rm -f "$RUNNER_TEMP/llave.pem"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          echo "FIRMA=$firma" >> "$GITHUB_ENV"
+          echo "BYTES=$(stat -c %s "$archivo")" >> "$GITHUB_ENV"
+
+      # Credenciales nuevas: la construcción puede pasar de la hora que dura el token anterior
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.ONPREM_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.ONPREM_AWS_REGION || 'us-east-1' }}
+
+      - name: Subir a S3 y actualizar versiones.json
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -eu
+          cd onprem/dist
+          base="inout/$VERSION"
+          aws s3 cp "inout-onprem-$VERSION.tar.gz" "s3://$BUCKET/$base/inout-onprem-$VERSION.tar.gz" --only-show-errors
+          aws s3 cp "inout-onprem-$VERSION.tar.gz.firma" "s3://$BUCKET/$base/inout-onprem-$VERSION.tar.gz.firma" --only-show-errors
+          for k in "inout-onprem-$VERSION.tar.gz" "inout-onprem-$VERSION.tar.gz.firma"; do
+            aws s3api put-object-tagging --bucket "$BUCKET" --key "$base/$k" --tagging 'TagSet=[{Key=vigente,Value=si}]'
+          done
+
+          # Solo se empieza de cero si versiones.json no existe (un error de permisos no debe borrar la lista)
+          if aws s3api head-object --bucket "$BUCKET" --key inout/versiones.json >/dev/null 2>&1; then
+            aws s3 cp "s3://$BUCKET/inout/versiones.json" anterior.json --only-show-errors
+          else
+            echo '{"versiones":[]}' > anterior.json
+          fi
+          commits=$(tar -xzOf "inout-onprem-$VERSION.tar.gz" "inout-onprem-$VERSION/onprem/version.json")
+          jq -n \
+            --slurpfile ant anterior.json \
+            --argjson commits "$commits" \
+            --arg version "$VERSION" \
+            --arg fecha "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --rawfile notas "$RUNNER_TEMP/notas.txt" \
+            --arg archivo "$base/inout-onprem-$VERSION.tar.gz" \
+            --arg sha "$SHA" --arg firma "$FIRMA" --argjson bytes "$BYTES" \
+            --argjson vigentes "$VIGENTES" '
+            ($ant[0].versiones // []) as $previas
+            | ([{version: $version, fecha: $fecha, notas: ($notas | sub("\\s+$"; "")),
+                 archivo: $archivo, firmaArchivo: ($archivo + ".firma"),
+                 sha256: $sha, firma: $firma, bytes: $bytes, commits: $commits.commits}]
+               + [$previas[] | select(.version != $version)]) as $todas
+            | {formato: 1, ultima: $version, actualizado: $fecha,
+               versiones: $todas[0:$vigentes], retiradas: [$todas[$vigentes:][] | .archivo]}' > versiones-nuevo.json
+
+          # Las versiones que salen de la lista quedan marcadas para que el ciclo de vida las borre
+          for archivo in $(jq -r '.retiradas[]' versiones-nuevo.json); do
+            for k in "$archivo" "$archivo.firma"; do
+              aws s3api put-object-tagging --bucket "$BUCKET" --key "$k" --tagging 'TagSet=[{Key=vigente,Value=no}]' || true
+            done
+          done
+          jq 'del(.retiradas)' versiones-nuevo.json > versiones.json
+          aws s3 cp versiones.json "s3://$BUCKET/inout/versiones.json" \
+            --content-type application/json --cache-control no-cache --only-show-errors
+
+          {
+            echo "### InOut en sitio $VERSION publicado"
+            echo
+            echo "- Archivo: \`s3://$BUCKET/$base/inout-onprem-$VERSION.tar.gz\` ($((BYTES / 1048576)) MB)"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Commits:"
+            echo '```json'
+            echo "$commits"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
