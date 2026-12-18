@@ -37,7 +37,7 @@ export const SECTOR_LABELS: Record<Sector, string> = {
 };
 
 export type ModuleKey =
-  | 'cash' | 'sellers' | 'commissions' | 'credit' | 'loyalty' | 'combos' | 'giftCards'
+  | 'cash' | 'sellers' | 'commissions' | 'priceLists' | 'credit' | 'loyalty' | 'combos' | 'giftCards'
   | 'payables' | 'lots' | 'stockDocs' | 'delivery' | 'kitchen' | 'tables';
 
 export type ModuleGroup = 'Ventas' | 'Clientes' | 'Inventario y compras' | 'Restaurante' | 'Entregas';
@@ -74,6 +74,14 @@ export const MODULES: ModuleDef[] = [
     name: 'Comisiones y metas',
     description: 'Comisión de cada vendedor, metas del mes y su avance.',
     sectors: 'all', defaultOn: 'all', available: true,
+  },
+  {
+    key: 'priceLists', group: 'Ventas', plan: 'fListasPrecios',
+    name: 'Listas de precios',
+    description: 'Precios por tipo de cliente (mayorista, distribuidor…), precio por cantidad y descuento propio de cada cliente.',
+    sectors: 'all',
+    defaultOn: ['general', 'fashion', 'hardware', 'retail', 'electronics', 'automotive', 'health', 'sports', 'home', 'manufacturing'],
+    available: true,
   },
   {
     key: 'credit', group: 'Ventas', plan: 'fCredito',
@@ -142,6 +150,7 @@ export const PLAN_FEATURES: Record<string, string> = {
   fCaja: 'Caja y cierre',
   fVendedores: 'Vendedor en la venta',
   fComisiones: 'Comisiones y metas',
+  fListasPrecios: 'Listas de precios',
   fCredito: 'Ventas a crédito y cartera',
   fCombosPromos: 'Combos, promociones y bonos de regalo',
   fPuntos: 'Puntos de fidelización',

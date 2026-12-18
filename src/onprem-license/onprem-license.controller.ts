@@ -13,6 +13,7 @@ function view(state: LicenseState) {
     code: state.code ?? null,
     message: state.message ?? null,
     daysLeft: state.daysLeft ?? null,
+    installationCode: state.installationCode ?? null,
     license: l
       ? {
           licenseId: l.licenseId,
@@ -23,6 +24,8 @@ function view(state: LicenseState) {
           validFrom: l.validFrom,
           validUntil: l.validUntil,
           issuedAt: l.issuedAt,
+          trial: !!l.trial,
+          installationCode: l.installationCode ?? null,
         }
       : null,
   };

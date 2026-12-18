@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 
 export class PromotionTargetDto {
@@ -105,6 +105,13 @@ export class QuoteDto {
   @ValidateNested({ each: true })
   @Type(() => QuoteItemDto)
   items: QuoteItemDto[];
+}
+
+/** Panel: con el cliente de la venta, para usar su lista de precios. */
+export class PanelQuoteDto extends QuoteDto {
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
 }
 
 export class MarketplaceQuoteDto extends QuoteDto {
