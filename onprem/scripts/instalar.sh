@@ -45,8 +45,11 @@ esperar_inout
 node_authoriza "$ONPREM_DIR/scripts/asegurar-superadmin.js" -e SUPERADMIN_PASSWORD="$(leer_env SUPERADMIN_PASSWORD)"
 
 url=$(leer_env PUBLIC_URL)
+codigo=$(dc exec -T inout-api node -e 'console.log(require("./dist/onprem-license/onprem-license").onpremLicense.installationCode())' 2>/dev/null | tr -d '\r' || true)
 echo
 echo "InOut está corriendo en ${url:-http://localhost}"
+echo "Código de esta instalación: ${codigo:-(ver sh scripts/licencia.sh)}"
+echo "  CycloNet lo necesita para emitir la licencia (también la de prueba de 30 días)."
 echo "Siguientes pasos:"
 echo "  1. Instala la licencia que entrega CycloNet:  sh scripts/licencia.sh /ruta/al/archivo.lic"
 echo "  2. Crea la empresa y su administrador:        sh scripts/crear-empresa.sh"

@@ -34,8 +34,21 @@ export interface OnpremLicense {
   tenantId: string;
   customerName: string;
   packageName: string;
+  /** Vacío = el sector lo elige el cliente al registrar su empresa (licencias de prueba). */
   businessSector: string;
   limits: LicenseLimit[];
+  /**
+   * Código de la instalación para la que se emitió (lo muestra la pantalla
+   * Licencia). Si viene, la licencia solo sirve en ese servidor.
+   */
+  installationCode?: string;
+  /** Licencia de prueba (30 días, una por cliente). */
+  trial?: boolean;
+}
+
+/** Código de instalación comparable: mayúsculas, sin guiones, O→0 e I/L→1. */
+export function normalizeInstallationCode(code: string): string {
+  return String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
 }
 
 const b64u = (buf: Buffer) => buf.toString('base64url');

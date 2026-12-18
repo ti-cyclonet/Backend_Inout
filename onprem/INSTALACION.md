@@ -172,6 +172,33 @@ archivo no se puede editar (si se modifica, deja de valer).
   pantalla de licencia, donde el administrador instala la nueva. Los datos no se
   tocan.
 - Atrasar la hora del servidor no extiende la vigencia.
+- **Código de la instalación:** cada servidor tiene uno propio, por ejemplo
+  `7K2M-QX9D-4HVA-R8TN`. Lo muestran `instalar.sh`, `sh scripts/licencia.sh` y
+  la pantalla `/licencia`. Una licencia emitida para un código solo sirve en ese
+  servidor: si se copia a otro equipo, queda inválida. El código se guarda con
+  la licencia y viaja en los respaldos; una instalación nueva desde cero tiene
+  un código nuevo.
+
+### Licencia de prueba (30 días)
+
+Para que un cliente nuevo pruebe InOut en su servidor antes de contratar:
+
+1. Se instala como siempre (`instalar.sh`) y se crea la empresa
+   (`crear-empresa.sh`, que pregunta el **tipo de negocio**: restaurante, moda,
+   ferretería, etc.). No trae datos de ejemplo: la empresa y su sector son los
+   del cliente.
+2. El cliente o el técnico pasa a CycloNet el **código de la instalación** y el
+   NIT o documento del cliente.
+3. En Authoriza → **Contratos** → **Licencia de prueba en sitio**, CycloNet
+   emite el `.lic`. Es válido 30 días, incluye todas las funciones (también las
+   que salgan después) y no tiene topes de cantidad.
+4. Se instala como cualquier licencia.
+
+La prueba es **exclusiva** (solo sirve en la instalación de ese código) y **no
+reutilizable**: Authoriza emite **una sola** prueba por documento del cliente y
+una sola por código de instalación. Al vencer queda el bloqueo total, como con
+cualquier licencia. Para seguir, el cliente contrata y CycloNet le emite la
+licencia de su contrato, que reemplaza la de prueba sin perder datos.
 
 **Emitir una licencia (CycloNet):** con el contrato del cliente ACTIVO en
 Authoriza, y con la sesión de un `adminAuthoriza`:

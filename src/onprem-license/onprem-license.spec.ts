@@ -2,8 +2,8 @@ import { generateKeyPairSync } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { OnpremLicense, signLicense, verifyLicense } from './license-format';
-import { OnpremLicenseStore } from './onprem-license';
+import { OnpremLicense, normalizeInstallationCode, signLicense, verifyLicense } from './license-format';
+import { OnpremLicenseStore, newInstallationCode } from './onprem-license';
 import { limitsFromLicense } from './license-limits';
 import { ONPREM_LICENSE_PUBLIC_KEY } from './license-public-key';
 
@@ -101,5 +101,43 @@ describe('licencia en sitio', () => {
     expect(r.endDate).toBeNull();
     expect(r.limits.map((l: any) => `${l.variableName}=${l.maxValue}`)).toEqual(['fLotes=0', 'fCaja=1', 'nProductos=500']);
     expect(r.limits[0].limitType).toBe('feature');
+  });
+  it('cada instalación tiene su código, estable y fácil de dictar', () => {
+    const code = store().installationCode();
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/);
+    expect(new OnpremLicenseStore(dir, PUB, () => now).installationCode()).toBe(code); // se guarda en licencia/
+    expect(newInstallationCode()).not.toBe(code);
+    expect(normalizeInstallationCode('abco-1il0')).toBe(normalizeInstallationCode('ABC0-1110'));
+    expect(store().state().installationCode).toBe(code); // también sin licencia
+  });
+
+  it('una licencia para otra instalación no se instala ni sirve; la de este código sí', () => {
+    const s = store();
+    const mine = s.installationCode();
+    const other = newInstallationCode();
+    expect(() => s.install(signLicense(lic({ installationCode: other, trial: true }), PRIV))).toThrow('otra instalación');
+    expect(s.state().code).toBe('LICENSE_MISSING');
+
+    const ok = s.install(signLicense(lic({ installationCode: mine.toLowerCase().replace(/-/g, ''), trial: true }), PRIV));
+    expect(ok.valid).toBe(true);
+    expect(ok.license!.trial).toBe(true);
+
+    // Copiada a otro servidor (otro código): bloqueada
+    const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inout-lic-'));
+    fs.mkdirSync(path.join(otherDir, 'licencia'));
+    fs.copyFileSync(s.licenseFile, path.join(otherDir, 'licencia', 'inout.lic'));
+    const copied = new OnpremLicenseStore(otherDir, PUB, () => now).state();
+    expect(copied.valid).toBe(false);
+    expect(copied.message).toContain('otra instalación');
+    fs.rmSync(otherDir, { recursive: true, force: true });
+  });
+
+  it('sin sector en la licencia (prueba), vale el que eligió el cliente', () => {
+    const base = { contractId: 'local-1', businessSector: 'fashion', limits: [] } as any;
+    expect((limitsFromLicense(lic({ businessSector: '' }), base) as any).businessSector).toBe('fashion');
+    expect((limitsFromLicense(lic({ businessSector: '' }), null) as any).businessSector).toBe('general');
+    expect((limitsFromLicense(lic(), base) as any).businessSector).toBe('restaurant');
+    // Prueba sin límites: todas las funciones incluidas y sin topes
+    expect((limitsFromLicense(lic({ businessSector: '', limits: [] }), base) as any).limits).toEqual([]);
   });
 });
