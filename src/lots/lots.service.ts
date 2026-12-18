@@ -151,7 +151,7 @@ export class LotsService {
     return m;
   }
 
-  /** Lotes del material con su saldo, lo vendido y el stock sin lote. */
+  /** Lotes del material con su saldo, lo vendido, lo dado de baja y el stock sin lote. */
   async list(tenantId: string, materialId: string) {
     const m = await this.material(tenantId, materialId);
     const onHand = num(m.ingQuantity);
@@ -161,11 +161,15 @@ export class LotsService {
     const supplierName = new Map(suppliers.map((s) => [s.strId, s.strName]));
     const sold = lots.length
       ? await this.dataSource.manager.createQueryBuilder(LotAllocation, 'a')
-          .select('a.strLotId', 'lotId').addSelect('SUM(a.fltQuantity)', 'qty').addSelect('COUNT(DISTINCT a.strSourceId)', 'docs')
+          .select('a.strLotId', 'lotId')
+          .addSelect(`SUM(CASE WHEN a.strSourceType <> 'ADJUST' THEN a.fltQuantity ELSE 0 END)`, 'qty')
+          .addSelect(`COUNT(DISTINCT CASE WHEN a.strSourceType <> 'ADJUST' THEN a.strSourceId END)`, 'docs')
+          .addSelect(`SUM(CASE WHEN a.strSourceType = 'ADJUST' THEN a.fltQuantity ELSE 0 END)`, 'outQty')
+          .addSelect(`COUNT(DISTINCT CASE WHEN a.strSourceType = 'ADJUST' THEN a.strSourceId END)`, 'outDocs')
           .where('a.strTenantId = :tenantId AND a.strLotId IN (:...ids) AND a.blnReversed = false', { tenantId, ids: lots.map((l) => l.id) })
           .groupBy('a.strLotId').getRawMany()
       : [];
-    const soldBy = new Map(sold.map((s) => [s.lotId, { qty: num(s.qty), docs: num(s.docs) }]));
+    const soldBy = new Map(sold.map((s) => [s.lotId, { qty: num(s.qty), docs: num(s.docs), outQty: num(s.outQty), outDocs: num(s.outDocs) }]));
     const today = todayCo();
     const inLots = lots.reduce((s, l) => s + l.remaining, 0);
     return {
@@ -187,6 +191,9 @@ export class LotsService {
           remaining: l.remaining,
           sold: s?.qty || 0,
           documents: s?.docs || 0,
+          /** Lo que salió por documentos de inventario (vencimiento, merma, obsequio…): no son ventas. */
+          writtenOff: s?.outQty || 0,
+          writeOffDocuments: s?.outDocs || 0,
           supplier: supplierName.get(r.strSupplierId) || null,
           document: r.strDocument || null,
         };
