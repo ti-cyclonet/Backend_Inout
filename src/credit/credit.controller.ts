@@ -62,6 +62,13 @@ export class CreditController {
     return this.creditService.myCredit(tenantId, customerId);
   }
 
+  /** Estado de cuenta del cliente: cuánto debe y el enlace para pagar cada cuenta. */
+  @Get('marketplace/statement')
+  myStatement(@Req() req: Request) {
+    const { tenantId, customerId } = this.clientOf(req);
+    return this.creditService.myStatement(tenantId, customerId);
+  }
+
   @Post('marketplace/request')
   @UseGuards(FeatureGuard)
   @RequireFeature('fCredito')
