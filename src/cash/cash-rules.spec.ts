@@ -72,6 +72,8 @@ describe('caja: resumen y efectivo esperado', () => {
 
   it('una venta anulada o a crédito no suma al cobro', () => {
     expect(saleInflows({ total: 10, paymentType: 'CREDITO' })).toEqual([]);
+    // El cliente retuvo: a la caja entra el total menos la retención
+    expect(saleInflows({ total: 1_190_000, withheldTotal: '53500.00', paymentMethod: 'TRANSFERENCIA' })[0].amount).toBe(1_136_500);
     expect(saleInflows({ total: 10, paymentMethod: 'EFECTIVO', dtmVoidedAt: '2026-12-01' })).toEqual([]);
   });
 });

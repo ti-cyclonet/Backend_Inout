@@ -1,10 +1,12 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { InvoiceStatus } from '../payables-rules';
+import type { AppliedWithholding } from '../../withholdings/withholdings.rules';
 
 /**
  * Factura de compra: el encabezado de una entrada de mercancía de un proveedor.
  * Sus materiales son `purchase_records` con `strInvoiceId` (siguen siendo los
- * lotes y alimentando el Kardex). Lo que se le debe al proveedor: `total - paid`.
+ * lotes y alimentando el Kardex). Lo que se le debe al proveedor:
+ * `total - withheldTotal - paid` (las retenciones las paga el negocio a la DIAN).
  */
 @Entity({ name: 'purchase_invoices', schema: 'manufacturing' })
 @Index(['tenantId', 'status'])
@@ -53,6 +55,17 @@ export class PurchaseInvoice {
 
   @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
   total: number;
+
+  /** Retenciones practicadas al proveedor (con la tarifa y la base de ese día). */
+  @Column({ type: 'jsonb', nullable: true })
+  withholdings: AppliedWithholding[] | null;
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  withheldTotal: number;
+
+  /** Documento soporte (proveedor no obligado a facturar): DS-00001. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  supportDocCode: string | null;
 
   @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
   paid: number;

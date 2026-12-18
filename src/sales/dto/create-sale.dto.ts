@@ -109,6 +109,13 @@ export class CreateSaleDto {
   @IsInt()
   @Min(1)
   redeemPoints?: number;
+
+  /** Retenciones que practica el cliente (solo contado; se recibe el total menos ellas). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsUUID('all', { each: true })
+  withholdingConceptIds?: string[];
 }
 
 /** Comisión y meta de un vendedor (o del negocio, sellerId = NEGOCIO). Administrador. */

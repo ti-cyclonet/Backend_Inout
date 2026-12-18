@@ -70,6 +70,8 @@ export interface MethodInfo { id: string; name: string; kind: string; commission
 export interface SaleLike {
   strInvoiceCode?: string | null;
   total: number | string;
+  /** Retenciones que practicó el cliente: no entran a la caja. */
+  withheldTotal?: number | string | null;
   paymentType?: string | null;
   paymentMethod?: string | null;
   payments?: { method: string; amount: number; methodId?: string | null; methodName?: string | null }[] | null;
@@ -83,7 +85,7 @@ export interface SaleLike {
 export function saleInflows(sale: SaleLike): CashInflow[] {
   if (sale.dtmVoidedAt) return [];
   if (String(sale.paymentType || 'CONTADO').toUpperCase() === 'CREDITO') return [];
-  const total = round2(Number(sale.total));
+  const total = round2(Number(sale.total) - (Number(sale.withheldTotal) || 0));
   if (Array.isArray(sale.payments) && sale.payments.length) {
     return sale.payments.map((p) => ({ source: 'VENTA', kind: String(p.method || 'OTRO').toUpperCase(), methodId: p.methodId || null, methodName: p.methodName || null, amount: round2(p.amount) }));
   }
@@ -103,7 +105,7 @@ export interface SessionSummary {
   openingCash: number;
   /** Ventas vigentes de la caja por vendedor (contado y crédito). Cierres viejos no lo traen. */
   bySeller?: SellerTotal[];
-  sales: { count: number; total: number; cashSalesTotal: number; creditCount: number; creditTotal: number; voidedCount: number; voidedTotal: number; firstInvoice: string | null; lastInvoice: string | null };
+  sales: { count: number; total: number; cashSalesTotal: number; withheld?: number; creditCount: number; creditTotal: number; voidedCount: number; voidedTotal: number; firstInvoice: string | null; lastInvoice: string | null };
   creditPayments: { count: number; total: number };
   orderPayments: { count: number; total: number };
   byMethod: MethodTotal[];
@@ -128,7 +130,7 @@ export function summarizeSession(input: {
 }): SessionSummary {
   const methodsById = new Map(input.methods.map((m) => [m.id, m]));
   const inflows: CashInflow[] = [];
-  const sales = { count: 0, total: 0, cashSalesTotal: 0, creditCount: 0, creditTotal: 0, voidedCount: 0, voidedTotal: 0, firstInvoice: null as string | null, lastInvoice: null as string | null };
+  const sales = { count: 0, total: 0, cashSalesTotal: 0, withheld: 0, creditCount: 0, creditTotal: 0, voidedCount: 0, voidedTotal: 0, firstInvoice: null as string | null, lastInvoice: null as string | null };
 
   const sellers = new Map<string, SellerTotal>();
   const codes = input.sales.map((s) => s.strInvoiceCode).filter((c): c is string => !!c).sort();
@@ -146,6 +148,7 @@ export function summarizeSession(input: {
     sellers.set(sk, sr);
     if (String(s.paymentType || 'CONTADO').toUpperCase() === 'CREDITO') { sales.creditCount++; sales.creditTotal = round2(sales.creditTotal + total); continue; }
     sales.cashSalesTotal = round2(sales.cashSalesTotal + total);
+    sales.withheld = round2(sales.withheld + (Number(s.withheldTotal) || 0));
     inflows.push(...saleInflows(s));
   }
   const creditPayments = { count: 0, total: 0 };

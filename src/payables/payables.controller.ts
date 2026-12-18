@@ -55,8 +55,11 @@ export class PayablesController {
   @Roles('admin', 'operator')
   async create(@GetTenantId() tenantId: string, @Req() req: Request, @Body() dto: CreatePurchaseInvoiceDto) {
     // Sin cuentas por pagar, la compra queda pagada de contado
-    const onCredit = await this.modules.isEnabledSafe(tenantId, 'payables');
-    return this.payables.create(tenantId, actorOf(req), dto, { onCredit });
+    const [onCredit, withholdings] = await Promise.all([
+      this.modules.isEnabledSafe(tenantId, 'payables'),
+      this.modules.isEnabledSafe(tenantId, 'withholdings'),
+    ]);
+    return this.payables.create(tenantId, actorOf(req), dto, { onCredit, withholdings });
   }
 
   @RequireModule('payables')

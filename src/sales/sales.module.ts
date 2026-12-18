@@ -1,3 +1,4 @@
+import { WithholdingsModule } from '../withholdings/withholdings.module';
 import { BusinessModulesModule } from '../business-modules/business-modules.module';
 import { LotsModule } from '../lots/lots.module';
 import { EinvoicingModule } from '../einvoicing/einvoicing.module';
@@ -26,7 +27,7 @@ import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { PriceListsModule } from '../price-lists/price-lists.module';
 
 @Module({
-  imports: [LotsModule, BusinessModulesModule, EinvoicingModule, PaymentReferencesModule, LoyaltyModule, PriceListsModule, TypeOrmModule.forFeature([Sale, Product, CompositionTwo, CompositionThree, InventoryMovement, Order, Customer, SellerSetting]), UsageCountersModule, CreditModule, TenantBrandingModule, PromotionsModule, CloudinaryModule],
+  imports: [LotsModule, BusinessModulesModule, EinvoicingModule, PaymentReferencesModule, LoyaltyModule, PriceListsModule, WithholdingsModule, TypeOrmModule.forFeature([Sale, Product, CompositionTwo, CompositionThree, InventoryMovement, Order, Customer, SellerSetting]), UsageCountersModule, CreditModule, TenantBrandingModule, PromotionsModule, CloudinaryModule],
   controllers: [SalesController],
   providers: [SalesService, InvoicePdfService, SaleReceiptMailService, SalePaymentProofService],
   exports: [SalesService],

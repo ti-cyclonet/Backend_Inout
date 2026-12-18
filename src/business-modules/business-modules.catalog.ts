@@ -38,7 +38,7 @@ export const SECTOR_LABELS: Record<Sector, string> = {
 
 export type ModuleKey =
   | 'cash' | 'sellers' | 'commissions' | 'priceLists' | 'credit' | 'loyalty' | 'combos' | 'giftCards'
-  | 'payables' | 'lots' | 'stockDocs' | 'delivery' | 'kitchen' | 'tables';
+  | 'payables' | 'withholdings' | 'lots' | 'stockDocs' | 'delivery' | 'kitchen' | 'tables';
 
 export type ModuleGroup = 'Ventas' | 'Clientes' | 'Inventario y compras' | 'Restaurante' | 'Entregas';
 
@@ -114,6 +114,12 @@ export const MODULES: ModuleDef[] = [
     sectors: 'all', defaultOn: 'all', available: true,
   },
   {
+    key: 'withholdings', group: 'Inventario y compras', plan: 'fRetenciones',
+    name: 'Retenciones y documento soporte',
+    description: 'Retención en la fuente, ReteIVA y ReteICA en compras y ventas, certificados a proveedores y documento soporte para quien no factura.',
+    sectors: 'all', defaultOn: [], available: true,
+  },
+  {
     key: 'lots', group: 'Inventario y compras', plan: 'fLotes',
     name: 'Lotes y vencimientos',
     description: 'N° de lote en la compra, venta por el que vence primero (FEFO), vencidos bloqueados y a quién se vendió cada lote.',
@@ -155,6 +161,7 @@ export const PLAN_FEATURES: Record<string, string> = {
   fCombosPromos: 'Combos, promociones y bonos de regalo',
   fPuntos: 'Puntos de fidelización',
   fCuentasPorPagar: 'Cuentas por pagar',
+  fRetenciones: 'Retenciones y documento soporte',
   fLotes: 'Lotes y vencimientos',
   fDocInventario: 'Entradas y salidas con documento',
   fDomicilios: 'Domicilios con Shotra',
