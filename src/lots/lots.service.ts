@@ -8,7 +8,8 @@ import { LotAllocation } from './entities/lot-allocation.entity';
 import { LotPick, LotState, lotLabel, normalizeLots, planFefo } from './fefo';
 
 export interface LotSource {
-  type: 'SALE' | 'ORDER';
+  /** ADJUST = documento de salida de inventario (baja, merma, obsequio…). */
+  type: 'SALE' | 'ORDER' | 'ADJUST';
   id: string;
   code?: string | null;
   customerId?: string | null;
@@ -66,7 +67,7 @@ export class LotsService {
     tenantId: string,
     line: { materialId: string; materialName?: string; quantity: number; onHand: number; preferredLotId?: string | null },
     source: LotSource,
-    opts: { lock?: boolean } = {},
+    opts: { lock?: boolean; allowExpired?: boolean } = {},
   ): Promise<LotPick[]> {
     const today = todayCo();
     const { lots } = await this.normalized(manager, tenantId, line.materialId, line.onHand, { lock: opts.lock !== false, persist: true });
@@ -74,11 +75,11 @@ export class LotsService {
       throw new BadRequestException(`El lote elegido de ${line.materialName || 'este material'} ya no tiene unidades.`);
     }
     const plan = planFefo(lots, line.onHand, line.quantity, today, line.preferredLotId);
-    if (plan.expired) {
+    if (plan.expired && !opts.allowExpired) {
       const e = plan.expired;
       throw new BadRequestException(
         `${line.materialName || 'Un material'}: el lote ${e.code || `de la compra del ${ddmmyyyy(e.date)}`} venció el ${ddmmyyyy(e.expiration!)}. ` +
-        'No se puede vender. Retíralo del inventario con una salida en el Kardex o elige otro lote.',
+        'No se puede vender. Dale de baja en Materiales › Entradas y salidas (motivo «Vencimiento») o elige otro lote.',
       );
     }
     const byId = new Map(lots.map((l) => [l.id, l]));
@@ -105,8 +106,20 @@ export class LotsService {
     return plan.picks;
   }
 
+  /**
+   * Lote vencido con saldo para una baja por vencimiento: el elegido (debe estar
+   * vencido) o el que venció primero. null si el material no tiene vencidos.
+   */
+  async expiredLot(manager: EntityManager, tenantId: string, materialId: string, onHand: number, lotId?: string | null) {
+    const today = todayCo();
+    const { lots } = await this.normalized(manager, tenantId, materialId, onHand, { lock: true, persist: true });
+    const expired = lots.filter((l) => l.remaining > 0 && !!l.expiration && l.expiration < today).sort((a, b) => (a.expiration! < b.expiration! ? -1 : 1));
+    if (lotId) return expired.find((l) => l.id === lotId) || null;
+    return expired[0] || null;
+  }
+
   /** Venta anulada / pedido cancelado: las unidades vuelven a sus lotes. */
-  async reverse(manager: EntityManager, tenantId: string, sourceType: 'SALE' | 'ORDER', sourceId: string): Promise<number> {
+  async reverse(manager: EntityManager, tenantId: string, sourceType: LotSource['type'], sourceId: string): Promise<number> {
     const allocs = await manager.find(LotAllocation, { where: { strTenantId: tenantId, strSourceType: sourceType, strSourceId: sourceId, blnReversed: false } });
     for (const a of allocs) {
       if (a.strLotId) {
