@@ -1,6 +1,7 @@
 import { Optional, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { LoyaltyService, SaleLoyalty } from '../loyalty/loyalty.service';
 import { BusinessModulesService } from '../business-modules/business-modules.service';
+import { PriceListsService } from '../price-lists/price-lists.service';
 import { LotsService } from '../lots/lots.service';
 import { LotPick } from '../lots/fefo';
 import { BUSINESS_GOAL, goalMonths, reportForViewer, reportRange, sellerReport, sellerSettingError } from './seller-report';
@@ -50,6 +51,7 @@ export class SalesService {
     @Optional() private loyalty?: LoyaltyService,
     @Optional() private lots?: LotsService,
     @Optional() private modules?: BusinessModulesService,
+    @Optional() private priceLists?: PriceListsService,
   ) {}
 
   private async generateInvoiceCode(tenantId: string): Promise<string> {
@@ -110,9 +112,9 @@ export class SalesService {
   async create(createDto: CreateSaleDto, tenantId: string, userId?: string | null, userEmail?: string | null) {
     createDto.dtmDate = this.saleDay(createDto.dtmDate);
     // Funciones de mi negocio que cambian la venta (apagadas: no se aplican)
-    const [lotsOn, loyaltyOn, sellersOn] = this.modules
-      ? await Promise.all((['lots', 'loyalty', 'sellers'] as const).map((k) => this.modules!.isEnabledSafe(tenantId, k)))
-      : [true, true, true];
+    const [lotsOn, loyaltyOn, sellersOn, priceListsOn] = this.modules
+      ? await Promise.all((['lots', 'loyalty', 'sellers', 'priceLists'] as const).map((k) => this.modules!.isEnabledSafe(tenantId, k)))
+      : [true, true, true, true];
     if (!sellersOn) { createDto.sellerId = undefined; createDto.sellerName = undefined; }
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -123,7 +125,11 @@ export class SalesService {
 
       // Precio normal + mejor promoción vigente (si el usuario escribió otro
       // precio se respeta y la promoción no se marca como aplicada)
-      const priced = await this.pricingService.priceLines(tenantId, createDto.items, 'POS', 'SUGGEST', { manager: queryRunner.manager });
+      // Lista de precios y descuento del cliente (si la función está activa)
+      const customer = priceListsOn && this.priceLists && createDto.customerId
+        ? await this.priceLists.pricingFor(tenantId, createDto.customerId, queryRunner.manager)
+        : null;
+      const priced = await this.pricingService.priceLines(tenantId, createDto.items, 'POS', 'SUGGEST', { manager: queryRunner.manager, customer });
       createDto.items = priced.items;
       // Combos virtuales: se venden como sus componentes, con el precio del
       // combo prorrateado entre ellos

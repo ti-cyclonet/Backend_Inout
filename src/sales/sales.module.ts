@@ -23,9 +23,10 @@ import { TenantBrandingModule } from '../tenant-branding/tenant-branding.module'
 import { PromotionsModule } from '../promotions/promotions.module';
 import { PaymentReferencesModule } from '../payment-references/payment-references.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
+import { PriceListsModule } from '../price-lists/price-lists.module';
 
 @Module({
-  imports: [LotsModule, BusinessModulesModule, EinvoicingModule, PaymentReferencesModule, LoyaltyModule, TypeOrmModule.forFeature([Sale, Product, CompositionTwo, CompositionThree, InventoryMovement, Order, Customer, SellerSetting]), UsageCountersModule, CreditModule, TenantBrandingModule, PromotionsModule, CloudinaryModule],
+  imports: [LotsModule, BusinessModulesModule, EinvoicingModule, PaymentReferencesModule, LoyaltyModule, PriceListsModule, TypeOrmModule.forFeature([Sale, Product, CompositionTwo, CompositionThree, InventoryMovement, Order, Customer, SellerSetting]), UsageCountersModule, CreditModule, TenantBrandingModule, PromotionsModule, CloudinaryModule],
   controllers: [SalesController],
   providers: [SalesService, InvoicePdfService, SaleReceiptMailService, SalePaymentProofService],
   exports: [SalesService],

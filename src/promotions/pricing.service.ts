@@ -7,6 +7,7 @@ import { Combo } from '../combos/entities/combo.entity';
 import { Promotion } from './entities/promotion.entity';
 import { BusinessParamsService } from '../config/business-params.service';
 import { AppliedPromotion, bestPromotion, bogotaMoment, LocalMoment, PricingChannel, PromotionRule } from './promotion-engine';
+import { CustomerPricing, customerPrice, itemKey } from '../price-lists/price-lists.rules';
 
 /**
  * ENFORCE: el servidor fija el precio (MarketPlace: el cliente no es de fiar).
@@ -82,13 +83,17 @@ export class PricingService {
    *
    * En las líneas de combo virtual deja `serverUnitPrice`, que usa
    * expandComboLines para prorratear entre los componentes.
+   *
+   * `customer`: lista de precios y descuento del cliente (ver price-lists).
+   * Su precio compite con la promoción: se sugiere el más bajo. Si se cobra
+   * el del cliente, la línea lo dice en `priceList` ({ label, source }).
    */
   async priceLines(
     tenantId: string,
     items: any[] | null | undefined,
     channel: PricingChannel,
     mode: PricingMode,
-    options: { manager?: EntityManager; now?: Date } = {},
+    options: { manager?: EntityManager; now?: Date; customer?: CustomerPricing | null } = {},
   ): Promise<PricingResult> {
     const manager = options.manager || this.dataSource.manager;
     const maxDiscountPercent = await this.maxDiscountPercent(tenantId);
@@ -112,6 +117,7 @@ export class PricingService {
       const quantity = num(raw.quantity);
       const line: any = { ...raw, itemType };
       delete line.promotion;
+      delete line.priceList;
       delete line.serverUnitPrice;
 
       if (!entity) {
@@ -130,11 +136,16 @@ export class PricingService {
         maxDiscountPercent,
       );
       const promoPrice = round2(listPrice - (promo?.discountPerUnit || 0));
+      // Precio del cliente (su lista / su descuento): gana si es más bajo que la promoción
+      const cust = itemType === 'combo' ? null : customerPrice(listPrice, itemKey(itemType, entity.strId), quantity, options.customer ?? null);
+      const useCustomer = !!cust && (!promo || cust.price < promoPrice);
+      const suggested = useCustomer ? cust!.price : promoPrice;
 
       const clientPrice = raw.unitPrice === null || raw.unitPrice === undefined || raw.unitPrice === '' ? null : num(raw.unitPrice);
-      const unitPrice = mode === 'ENFORCE' || clientPrice === null ? promoPrice : clientPrice;
-      // Promoción aplicada solo si efectivamente se cobró su precio
-      const applied = promo && Math.abs(unitPrice - promoPrice) < 0.5 ? promo : null;
+      const unitPrice = mode === 'ENFORCE' || clientPrice === null ? suggested : clientPrice;
+      // Promoción (o precio del cliente) aplicada solo si efectivamente se cobró su precio
+      const applied = !useCustomer && promo && Math.abs(unitPrice - promoPrice) < 0.5 ? promo : null;
+      if (useCustomer && Math.abs(unitPrice - cust!.price) < 0.5) line.priceList = { label: cust!.label, source: cust!.source };
 
       line.listPrice = listPrice;
       line.unitPrice = unitPrice;
