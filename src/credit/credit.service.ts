@@ -579,6 +579,64 @@ export class CreditService {
     };
   }
 
+  /**
+   * Estado de cuenta del cliente en sesión: cuánto debe, sus cuentas abiertas
+   * (cada una con su enlace de pago) y los últimos abonos. Sin datos internos.
+   */
+  async myStatement(tenantId: string, customerId: string) {
+    const settings = await this.getSettings(tenantId);
+    const today = todayCo();
+    const rows = await this.receivableRepo.find({ where: { tenantId, customerId }, order: { dueDate: 'ASC' } });
+    const open = rows.filter((r) => OPEN_STATUSES.includes(r.status));
+    const views = await Promise.all(open.map(async (r) => {
+      const v = this.decorateReceivable(r, settings, today);
+      return {
+        id: r.id,
+        documentCode: r.documentCode,
+        status: r.status,
+        issueDate: r.issueDate,
+        dueDate: r.dueDate,
+        amount: v.amount,
+        paidAmount: v.paidAmount,
+        balance: v.balance,
+        interestPending: v.interestPending,
+        totalDue: v.totalDue,
+        daysToDue: v.daysToDue,
+        daysOverdue: v.daysOverdue,
+        isOverdue: v.isOverdue,
+        payToken: await this.ensurePayToken(r),
+      };
+    }));
+    const payments = rows.length
+      ? await this.paymentRepo.find({
+        where: { tenantId, receivableId: In(rows.map((r) => r.id)) },
+        order: { paymentDate: 'DESC', createdAt: 'DESC' },
+        take: 20,
+      })
+      : [];
+    const codeOf = new Map(rows.map((r) => [r.id, r.documentCode]));
+    const sum = (list: typeof views, k: 'totalDue' | 'balance' | 'interestPending') => round2(list.reduce((s, v) => s + v[k], 0));
+    const overdue = views.filter((v) => v.isOverdue);
+    return {
+      eligibility: await this.eligibility(tenantId, customerId),
+      totals: {
+        totalDue: sum(views, 'totalDue'),
+        balance: sum(views, 'balance'),
+        interestPending: sum(views, 'interestPending'),
+        overdueDue: sum(overdue, 'totalDue'),
+        overdueCount: overdue.length,
+        openCount: views.length,
+      },
+      receivables: views,
+      payments: payments.map((p) => ({
+        paymentDate: p.paymentDate,
+        amount: num(p.amount),
+        method: p.method,
+        documentCode: codeOf.get(p.receivableId) || null,
+      })),
+    };
+  }
+
   /** Solicitud de crédito hecha por el cliente desde el MarketPlace (entra al mismo flujo). */
   async marketplaceRequest(tenantId: string, actor: Actor, customerId: string, dto: MarketplaceCreditRequestDto) {
     return this.createRequest(tenantId, actor, {

@@ -57,3 +57,33 @@ describe('interestPending (mora)', () => {
     expect(service.interestPending(r, settings(), '2026-12-31')).toBe(0);
   });
 });
+
+describe('myStatement (estado de cuenta del cliente)', () => {
+  it('suma lo que debe, marca lo vencido y da el enlace de pago de cada cuenta abierta', async () => {
+    const rows = [
+      receivable({ id: 'r1', documentCode: 'F-1', dueDate: '2000-01-31', balance: 100000, payToken: 'tok-existente' } as any),
+      receivable({ id: 'r2', documentCode: 'F-2', dueDate: '2999-12-31', balance: 50000 }),
+      receivable({ id: 'r3', documentCode: 'F-3', status: ReceivableStatus.PAGADA, balance: 0 }),
+    ];
+    const updates: any[] = [];
+    const svc = new CreditService(
+      {} as any,
+      { find: async () => rows, update: async (_w: any, v: any) => updates.push(v) } as any,
+      { find: async () => [{ receivableId: 'r3', amount: '20000', method: 'NEQUI', paymentDate: '2026-10-01', tenantId: 't', customerId: 'c' }] } as any,
+      { findOne: async () => settings({ lateInterestMonthlyRate: 0 }) } as any,
+      {} as any,
+      {} as any,
+    );
+    jest.spyOn(svc, 'eligibility').mockResolvedValue({ approvedLimit: 500000 } as any);
+
+    const s: any = await svc.myStatement('t', 'c');
+
+    expect(s.receivables.map((r: any) => r.documentCode)).toEqual(['F-1', 'F-2']);
+    expect(s.totals).toMatchObject({ totalDue: 150000, overdueDue: 100000, overdueCount: 1, openCount: 2 });
+    expect(s.receivables[0].payToken).toBe('tok-existente');
+    expect(s.receivables[1].payToken).toMatch(/^[0-9a-f]{48}$/);
+    expect(updates).toHaveLength(1);
+    expect(s.payments[0]).toEqual({ paymentDate: '2026-10-01', amount: 20000, method: 'NEQUI', documentCode: 'F-3' });
+    expect(s.receivables[0]).not.toHaveProperty('customerName');
+  });
+});
