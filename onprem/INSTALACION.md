@@ -39,6 +39,8 @@ cantidades) sale del **archivo de licencia** firmado que entrega CycloNet (ver
 - Docker Engine 24+ con el plugin `docker compose` (v2).
 - Internet solo si se construye en el servidor. Con el paquete de imágenes no
   hace falta internet en ningún momento (solo Docker ya instalado).
+- `openssl` 3 (viene en Ubuntu 22.04+ y Debian 12) para verificar la firma del
+  paquete sin internet.
 
 Instalar Docker en Ubuntu/Debian:
 
@@ -105,23 +107,27 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
 
 ## Instalación sin internet
 
-**En CycloNet** (con buena conexión, desde este repositorio):
+**En CycloNet:** el paquete lo arma y lo firma GitHub Actions al poner un tag
+`onprem-v<versión>`. Se entrega desde Authoriza (contrato → **Descargar
+instalador**) con un enlace que vence y el `.lic` del contrato. Todo el proceso,
+y la configuración de AWS que necesita, está en [DISTRIBUCION.md](DISTRIBUCION.md).
 
-```bash
-cd Backend_Inout/onprem
-sh scripts/empaquetar.sh v2027.01      # rama o tag de los tres repositorios
-```
+Deja `inout-onprem-<versión>.tar.gz` (≈400 MB), que trae:
+- las cuatro imágenes (`imagenes.tar`) y su firma (`imagenes.firma`);
+- los commits exactos de cada repositorio (`version.json`);
+- la carpeta `onprem/`, con la versión ya fijada en `.env.example`.
 
-Deja `dist/inout-onprem-v2027.01.tar.gz` (≈400 MB) con las cuatro imágenes y la
-carpeta `onprem/` con la versión ya fijada en `.env.example`.
+Para pruebas puede armarse a mano con `sh scripts/empaquetar.sh <versión>`. Sin
+`PAQUETE_LLAVE_PRIVADA` sale sin firma, y entonces solo se instala con
+`INOUT_PERMITIR_SIN_FIRMA=1`.
 
 **En el sitio** (Docker ya instalado; el instalador de Docker también puede
 llevarse en la USB, ver la documentación de Docker para instalar paquetes .deb
 sin conexión):
 
 ```bash
-tar -xzf inout-onprem-v2027.01.tar.gz
-cd inout-onprem-v2027.01/onprem
+tar -xzf inout-onprem-1.2.0.tar.gz
+cd inout-onprem-1.2.0/onprem
 cp .env.example .env && nano .env      # PUBLIC_URL y puertos
 sh scripts/instalar.sh --archivo imagenes.tar
 sh scripts/licencia.sh /media/usb/inout-empresa-2027-12-31.lic
@@ -132,10 +138,15 @@ Para actualizar sin internet, lleva el paquete de la nueva versión y desde la
 carpeta de la instalación actual:
 
 ```bash
-sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-v2027.02/onprem/imagenes.tar
+sh scripts/verificar-paquete.sh /media/usb/inout-onprem-1.3.0.tar.gz   # con su .firma al lado
+tar -xzf /media/usb/inout-onprem-1.3.0.tar.gz -C /media/usb
+sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-1.3.0/onprem/imagenes.tar
 ```
 
-Hace el respaldo, carga las imágenes, fija la versión en `.env` y reinicia.
+`instalar.sh` y `actualizar.sh --archivo` comprueban primero que las imágenes
+estén firmadas por CycloNet y que no cambiaron. Si la firma no cuadra, se
+detienen sin tocar nada. `actualizar.sh` además hace el respaldo, carga las
+imágenes, fija la versión en `.env` y reinicia.
 Si el paquete trae cambios en `docker-compose.yml`, `nginx/` o `scripts/`,
 cópialos sobre la instalación (sin tocar `.env`, `certs/` ni `respaldos/`)
 antes de correr `actualizar.sh`.

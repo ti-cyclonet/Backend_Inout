@@ -66,3 +66,76 @@ node_authoriza() {
   script="$1"; shift
   dc exec -T "$@" authoriza-api node - < "$script"
 }
+
+# --- Firma de los paquetes sin internet ------------------------------------
+# imagenes.tar va acompañado de imagenes.firma (version, sha256, firma). La firma
+# Ed25519 es de CycloNet (la misma llave de las licencias) sobre el texto
+# "inout-onprem:<versión>:imagenes:<sha256>"; aquí solo está la llave pública.
+LLAVE_PUBLICA_CYCLONET='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAbOH89Drcmh4bjq5FYh5niVUfbtW973lMtWbTsiNaqag=
+-----END PUBLIC KEY-----'
+
+sha256_de() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else openssl dgst -sha256 -r "$1" | cut -d' ' -f1; fi
+}
+
+firmar_imagenes() {
+  # $1 imagenes.tar, $2 versión, $3 llave privada PEM -> escribe imagenes.firma al lado
+  sha=$(sha256_de "$1")
+  tmp=$(mktemp -d)
+  printf 'inout-onprem:%s:imagenes:%s' "$2" "$sha" > "$tmp/mensaje"
+  openssl pkeyutl -sign -inkey "$3" -rawin -in "$tmp/mensaje" -out "$tmp/firma"
+  {
+    echo "version=$2"
+    echo "sha256=$sha"
+    echo "firma=$(base64 < "$tmp/firma" | tr -d '\n')"
+  } > "$(dirname -- "$1")/imagenes.firma"
+  rm -rf "$tmp"
+  echo "Imágenes firmadas (sha256 $sha)."
+}
+
+verificar_firma() {
+  # $1 archivo, $2 su .firma, $3 tipo (imagenes|paquete), $4 (opcional) versión esperada.
+  # Sale con error si el archivo no es de CycloNet.
+  firma="$2"
+  command -v openssl >/dev/null 2>&1 || { echo "Falta openssl (versión 3) para verificar la firma: sudo apt install openssl"; exit 1; }
+  f_version=$(sed -n 's/^version=//p' "$firma" | head -n 1)
+  f_sha=$(sed -n 's/^sha256=//p' "$firma" | head -n 1)
+  f_b64=$(sed -n 's/^firma=//p' "$firma" | head -n 1)
+  if [ -n "${4:-}" ] && [ "$f_version" != "$4" ]; then
+    echo "La firma es de la versión $f_version pero el archivo es de la $4."; exit 1
+  fi
+  printf 'Verificando la firma de %s (versión %s)...' "$(basename -- "$1")" "$f_version"
+  real=$(sha256_de "$1")
+  if [ "$real" != "$f_sha" ]; then
+    echo; echo "$(basename -- "$1") está dañado o fue modificado (sha256 distinto). Vuelve a descargarlo."; exit 1
+  fi
+  tmp=$(mktemp -d)
+  printf '%s\n' "$LLAVE_PUBLICA_CYCLONET" > "$tmp/llave.pem"
+  printf 'inout-onprem:%s:%s:%s' "$f_version" "$3" "$f_sha" > "$tmp/mensaje"
+  printf '%s' "$f_b64" | base64 -d > "$tmp/firma" 2>/dev/null || true
+  if openssl pkeyutl -verify -pubin -inkey "$tmp/llave.pem" -rawin -in "$tmp/mensaje" -sigfile "$tmp/firma" >/dev/null 2>&1; then
+    rm -rf "$tmp"; echo ' correcta.'
+  else
+    rm -rf "$tmp"
+    echo; echo "La firma NO es válida: el archivo no es de CycloNet o fue alterado. No se instala."
+    echo "(Si el servidor tiene openssl 1.x, actualízalo a la versión 3: Ubuntu 22.04+ / Debian 12.)"
+    exit 1
+  fi
+}
+
+verificar_imagenes() {
+  # $1 imagenes.tar; $2 (opcional) versión esperada. Usa imagenes.firma del mismo paquete.
+  firma="$(dirname -- "$1")/imagenes.firma"
+  if [ ! -f "$firma" ]; then
+    if [ "${INOUT_PERMITIR_SIN_FIRMA:-}" = 1 ]; then
+      echo "AVISO: $1 no trae imagenes.firma; se instala sin verificar (INOUT_PERMITIR_SIN_FIRMA=1)."
+      return 0
+    fi
+    echo "Falta $firma: no se puede comprobar que el paquete sea de CycloNet."
+    echo "Usa el paquete completo tal como se descargó (trae imagenes.tar e imagenes.firma)."
+    exit 1
+  fi
+  verificar_firma "$1" "$firma" imagenes "${2:-}"
+}

@@ -2,6 +2,7 @@
 # Instala InOut on-premise desde cero (o completa una instalación a medias).
 #   sh scripts/instalar.sh                       # construye las imágenes (requiere internet)
 #   sh scripts/instalar.sh --archivo imagenes.tar   # sin internet: carga las imágenes del paquete
+#                                                   # (antes verifica imagenes.firma de CycloNet)
 # 1) crea .env desde .env.example y genera las claves vacías,
 # 2) construye las imágenes, 3) levanta los servicios,
 # 4) asegura el superadministrador sembrado por Authoriza.
@@ -29,6 +30,7 @@ done
 
 if [ "${1:-}" = "--archivo" ]; then
   [ -f "${2:-}" ] || { echo "No existe el archivo de imágenes: ${2:-}"; exit 1; }
+  verificar_imagenes "$2"
   echo "Cargando imágenes desde $2..."
   docker load -i "$2"
   dc up -d --no-build

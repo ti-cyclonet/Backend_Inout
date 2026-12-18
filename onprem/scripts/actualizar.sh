@@ -4,6 +4,7 @@
 #   sh scripts/actualizar.sh v2027.01     # fija INOUT_REF, FRONTEND_REF y AUTHORIZA_REF a ese tag
 #   sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-v2027.01/onprem/imagenes.tar
 #                                          # sin internet: imágenes de un paquete de empaquetar.sh
+#                                          # (verifica imagenes.firma antes de cargar nada)
 # Antes de actualizar saca un respaldo de las bases y de las imágenes subidas.
 . "$(dirname -- "$0")/comun.sh"
 
@@ -14,6 +15,8 @@ if [ "${1:-}" = "--archivo" ]; then
   # La versión del paquete viene en el nombre de sus imágenes (cyclonet/inout-api:<versión>)
   version=$(tar -xOf "$archivo" manifest.json | tr ',' '\n' | sed -n 's/.*cyclonet\/inout-api:\([^"]*\)".*/\1/p' | head -n 1)
   [ -n "$version" ] || { echo "El archivo no trae la imagen cyclonet/inout-api."; exit 1; }
+  # Antes de tocar nada: que las imágenes sean de CycloNet y de esa versión
+  verificar_imagenes "$archivo" "$version"
   set -- "$version"
 fi
 
@@ -21,6 +24,12 @@ if [ -n "${1:-}" ]; then
   poner_env INOUT_REF "$1"
   poner_env FRONTEND_REF "$1"
   poner_env AUTHORIZA_REF "$1"
+  if [ -z "$archivo" ]; then
+    # Los commits fijados por un paquete anterior ya no aplican: se construye la versión pedida
+    for v in INOUT_CONTEXT FRONTEND_CONTEXT AUTHORIZA_CONTEXT; do
+      case "$(leer_env "$v")" in https://github.com/*) poner_env "$v" "" ;; esac
+    done
+  fi
   echo "Versión fijada en .env: $1"
 fi
 
