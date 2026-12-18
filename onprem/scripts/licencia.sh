@@ -1,6 +1,6 @@
 #!/bin/sh
 # Licencia de InOut en sitio.
-#   sh scripts/licencia.sh                       # muestra el estado
+#   sh scripts/licencia.sh                       # muestra el estado y el código de la instalación
 #   sh scripts/licencia.sh /media/usb/inout-*.lic  # instala el archivo que entrega CycloNet
 # (También se puede instalar desde la app: Licencia › Instalar archivo de licencia.)
 . "$(dirname -- "$0")/comun.sh"
@@ -19,6 +19,8 @@ else
   dc exec -T inout-api node -e '
     const { onpremLicense } = require("./dist/onprem-license/onprem-license");
     const s = onpremLicense.state();
-    if (s.valid) console.log("Vigente: " + s.license.customerName + " · " + s.license.packageName + " · vence " + s.license.validUntil.slice(0, 10) + " (" + s.daysLeft + " días)");
+    console.log("Código de esta instalación: " + s.installationCode);
+    const tipo = s.license && s.license.trial ? " (PRUEBA)" : "";
+    if (s.valid) console.log("Vigente" + tipo + ": " + s.license.customerName + " · " + s.license.packageName + " · vence " + s.license.validUntil.slice(0, 10) + " (" + s.daysLeft + " días)");
     else { console.log(s.code + ": " + s.message); process.exit(2); }'
 fi

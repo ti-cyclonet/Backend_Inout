@@ -15,7 +15,8 @@ export function limitsFromLicense<T extends { limits: any[] }>(license: OnpremLi
     packageName: license.packageName,
     isBillable: false,
     endDate: null,
-    businessSector: license.businessSector || 'general',
+    // Sin sector en la licencia (prueba): el que eligió el cliente al registrar su empresa
+    businessSector: license.businessSector || base?.['businessSector'] || 'general',
     limits: license.limits
       .filter((l) => l.variableName !== 'nDiasUso')
       .map((l) => ({
