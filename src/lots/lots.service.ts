@@ -161,11 +161,15 @@ export class LotsService {
     const supplierName = new Map(suppliers.map((s) => [s.strId, s.strName]));
     const sold = lots.length
       ? await this.dataSource.manager.createQueryBuilder(LotAllocation, 'a')
-          .select('a.strLotId', 'lotId').addSelect('SUM(a.fltQuantity)', 'qty').addSelect('COUNT(DISTINCT a.strSourceId)', 'docs')
+          // Ventas y pedidos por un lado; las salidas con documento (bajas por vencimiento, mermas) por otro
+          .select('a.strLotId', 'lotId')
+          .addSelect(`SUM(CASE WHEN a.strSourceType <> 'ADJUST' THEN a.fltQuantity ELSE 0 END)`, 'qty')
+          .addSelect(`COUNT(DISTINCT CASE WHEN a.strSourceType <> 'ADJUST' THEN a.strSourceId END)`, 'docs')
+          .addSelect(`SUM(CASE WHEN a.strSourceType = 'ADJUST' THEN a.fltQuantity ELSE 0 END)`, 'outQty')
           .where('a.strTenantId = :tenantId AND a.strLotId IN (:...ids) AND a.blnReversed = false', { tenantId, ids: lots.map((l) => l.id) })
           .groupBy('a.strLotId').getRawMany()
       : [];
-    const soldBy = new Map(sold.map((s) => [s.lotId, { qty: num(s.qty), docs: num(s.docs) }]));
+    const soldBy = new Map(sold.map((s) => [s.lotId, { qty: num(s.qty), docs: num(s.docs), out: num(s.outQty) }]));
     const today = todayCo();
     const inLots = lots.reduce((s, l) => s + l.remaining, 0);
     return {
@@ -187,6 +191,8 @@ export class LotsService {
           remaining: l.remaining,
           sold: s?.qty || 0,
           documents: s?.docs || 0,
+          /** Lo que salió con documento de salida (baja por vencimiento, merma…): no es venta. */
+          writtenOff: s?.out || 0,
           supplier: supplierName.get(r.strSupplierId) || null,
           document: r.strDocument || null,
         };
