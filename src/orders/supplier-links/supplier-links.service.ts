@@ -93,7 +93,7 @@ export class SupplierLinksService {
     if (!link || link.status !== 'PENDING') throw new NotFoundException('No hay una invitación pendiente con ese código.');
     if (link.storeTenantId === workshopTenantId) throw new BadRequestException('No puedes enlazar tu negocio consigo mismo.');
     const dup = await this.links.findOne({ where: { storeTenantId: link.storeTenantId, workshopTenantId, status: 'ACTIVE' } });
-    if (dup) throw new BadRequestException('Ya estás enlazado con esa tienda.');
+    if (dup) throw new BadRequestException('Ya estás enlazado con ese negocio.');
     link.workshopTenantId = workshopTenantId;
     link.workshopName = await this.businessName(workshopTenantId);
     link.storeName = await this.businessName(link.storeTenantId);
@@ -121,7 +121,7 @@ export class SupplierLinksService {
   async activeForStore(id: string, storeTenantId: string): Promise<SupplierLink> {
     this.assertId(id);
     const link = await this.links.findOne({ where: { id, storeTenantId, status: 'ACTIVE' } });
-    if (!link?.workshopTenantId) throw new NotFoundException('El taller enlazado no existe o el enlace ya no está activo.');
+    if (!link?.workshopTenantId) throw new NotFoundException('El negocio enlazado no existe o el enlace ya no está activo.');
     return link;
   }
 
@@ -173,7 +173,7 @@ export class SupplierLinksService {
     if (workshopProductId) {
       this.assertId(workshopProductId);
       const wp = await this.products.findOne({ where: { strId: workshopProductId, strTenantId: link.workshopTenantId! } });
-      if (!wp) throw new BadRequestException('Ese producto no es del taller enlazado.');
+      if (!wp) throw new BadRequestException('Ese producto no es del negocio enlazado.');
       // Lo fabrica el taller: se vende bajo pedido aunque no haya stock
       product.blnMadeToOrder = true;
     }
