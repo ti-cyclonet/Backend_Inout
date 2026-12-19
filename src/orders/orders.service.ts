@@ -1221,7 +1221,7 @@ export class OrdersService {
         const items = wanted.map((l) => {
           const wp = byId.get(l.workshopProductId);
           if (!wp) {
-            throw new BadRequestException(`El producto que fabrica "${l.storeProductName}" ya no existe en el taller ${link.workshopName || ''}. Revisa el enlace del producto.`);
+            throw new BadRequestException(`El producto que prepara "${l.storeProductName}" ya no existe en ${link.workshopName || 'el negocio enlazado'}. Revisa el enlace del producto.`);
           }
           const price = Number(wp.fltPrice) || 0;
           return {
@@ -1247,7 +1247,7 @@ export class OrdersService {
         refs.push({
           linkId,
           workshopTenantId,
-          workshopName: link.workshopName || 'Taller',
+          workshopName: link.workshopName || 'Negocio enlazado',
           orderId: confirmed.id,
           orderCode: confirmed.orderCode,
           status: confirmed.status,
@@ -1259,7 +1259,7 @@ export class OrdersService {
     } catch (e) {
       for (const c of created) await this.orderRepository.delete({ id: c.id, tenantId: c.tenantId }).catch(() => undefined);
       if (e instanceof HttpException) throw e;
-      throw new BadRequestException(`No se pudo enviar el pedido al taller: ${(e as Error).message}`);
+      throw new BadRequestException(`No se pudo enviar el pedido al negocio enlazado: ${(e as Error).message}`);
     }
     order.supplierOrders = refs as any;
     this.applySupplierEta(order, refs);
@@ -1308,9 +1308,9 @@ export class OrdersService {
       const w = await this.orderRepository.findOne({ where: { id: ref.orderId, tenantId: ref.workshopTenantId } });
       if (!w || w.status === OrderStatus.CANCELLED) continue;
       if (WORKSHOP_NOT_STARTED.includes(w.status)) {
-        await this.updateStatus(w.id, w.tenantId, OrderStatus.CANCELLED, `La tienda enlazada canceló su pedido ${store.orderCode}: ${reason}`.slice(0, 480), {}, { system: true });
+        await this.updateStatus(w.id, w.tenantId, OrderStatus.CANCELLED, `El negocio enlazado canceló su pedido ${store.orderCode}: ${reason}`.slice(0, 480), {}, { system: true });
       } else {
-        w.notes = `${w.notes || ''}\n⚠ La tienda canceló su pedido ${store.orderCode} (${reason}). Coordina con ella esta prenda.`.trim();
+        w.notes = `${w.notes || ''}\n⚠ El negocio enlazado canceló su pedido ${store.orderCode} (${reason}). Coordina con él este producto.`.trim();
         await this.orderRepository.save(w);
       }
     }
