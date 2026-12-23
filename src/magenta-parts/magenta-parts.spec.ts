@@ -4,7 +4,7 @@ import { cityKey, resolveMagentaSales, searchWords, sellsToTechnicians, validate
 const business = { name: 'Refrigeración Caribe', nit: '900.1-1', phone: '3001234567' };
 
 describe('vender a técnicos de Magenta', () => {
-  it.each([['Bogotá D.C.', 'bogota'], ['Bogotá, Colombia', 'bogota'], ['  BOGOTA ', 'bogota'], ['Cartagena de Indias', 'cartagena'], ['Santa Marta (Magdalena)', 'santa marta'], [null, '']])(
+  it.each([['Bogotá D.C.', 'bogota'], ['Bogotá, Colombia', 'bogota'], ['  BOGOTA ', 'bogota'], ['Cartagena de Indias', 'cartagena'], ['Santa Marta (Magdalena)', 'santa marta'], ['Turbaco', 'cartagena'], ['Turbaco, Bolívar', 'cartagena'], ['Itagüí', 'medellin'], ['Santiago de Cali', 'cali'], ['Pasto', 'pasto'], [null, '']])(
     'la ciudad %s se compara como %s', (raw, key) => expect(cityKey(raw)).toBe(key));
 
   it('la búsqueda no distingue tildes ni repite palabras', () => expect(searchWords(' Válvula  VALVULA 35 ')).toEqual(['valvula', '35']));
