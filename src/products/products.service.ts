@@ -21,6 +21,7 @@ import { normalizeMarginPercent } from '../common/pricing-margin';
 import { cleanLabel, nameWithLabel, presentationName } from './product-presentations';
 import { legacyLeadHours } from '../common/lead-time';
 import { applyCollectionVisibility } from '../collections/collection-visibility';
+import { toPublicProduct } from './public-product';
 
 @Injectable()
 export class ProductsService {
@@ -226,7 +227,7 @@ export class ProductsService {
     }
     // Colecciones por temporada: fuera de sus fechas no se ven
     const visible = await applyCollectionVisibility(this.dataSource, products);
-    const data = [...visible.map((p) => ({ ...p, itemType: 'product', images: byProduct.get(p.strId) || [] })), ...resale];
+    const data = [...visible.map((p) => ({ ...toPublicProduct(p), itemType: 'product', images: byProduct.get(p.strId) || [] })), ...resale];
     return { data, total: data.length };
   }
 
@@ -315,7 +316,7 @@ export class ProductsService {
           }
         });
         return {
-          ...product,
+          ...toPublicProduct(product),
           images: images.map(img => ({
             strId: img.strId,
             strImageUrl: img.strImageUrl

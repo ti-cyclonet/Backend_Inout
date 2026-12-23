@@ -521,9 +521,9 @@ export class SalesService {
     return { id: sale.strId, sellerId: sale.strSellerId, sellerName: sale.strSellerName };
   }
 
-  async findByProduct(productId: string) {
+  async findByProduct(tenantId: string, productId: string) {
     return this.saleRepository.find({
-      where: { strProductId: productId, dtmVoidedAt: IsNull() },
+      where: { strTenantId: tenantId, strProductId: productId, dtmVoidedAt: IsNull() },
       order: { dtmCreationDate: 'DESC' },
     });
   }

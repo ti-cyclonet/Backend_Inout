@@ -144,8 +144,11 @@ export class SalesController {
     }
   }
 
+  /** Ventas de un producto del negocio (con cliente y ganancia): nunca sin sesión. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get('product/:productId')
-  findByProduct(@Param('productId') productId: string) {
-    return this.salesService.findByProduct(productId);
+  @Roles('admin', 'operator', 'viewer')
+  findByProduct(@Param('productId') productId: string, @GetTenantId() tenantId: string) {
+    return this.salesService.findByProduct(tenantId, productId);
   }
 }
