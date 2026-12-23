@@ -128,11 +128,16 @@ export class Order {
 
   /**
    * Origen del pedido: 'MARKET' (llegó desde la vitrina general CycloNet
-   * Market), 'STORE' (enlace o QR propio de la tienda) o 'PANEL' (lo creó el
+   * Market), 'STORE' (enlace o QR propio de la tienda), 'MAGENTA' (un técnico que compra
+   * repuestos desde una orden) o 'PANEL' (lo creó el
    * negocio). null = pedido anterior a este campo.
    */
   @Column({ type: 'varchar', length: 20, nullable: true })
-  source: 'MARKET' | 'STORE' | 'PANEL' | 'SUPPLIER' | null;
+  source: 'MARKET' | 'STORE' | 'PANEL' | 'SUPPLIER' | 'MAGENTA' | null;
+
+  /** Pedido hecho desde Magenta: su id allá (uno por pedido, para no repetirlo al reintentar). */
+  @Column({ type: 'varchar', length: 36, nullable: true, unique: true })
+  externalRef: string | null;
 
   /**
    * Tienda: pedidos que InOut le hizo a los talleres enlazados por este pedido

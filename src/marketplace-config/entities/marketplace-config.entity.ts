@@ -75,6 +75,10 @@ export class MarketplaceConfig {
   @Column({ type: 'json', nullable: true })
   orderCustom: Record<string, any> | null;
 
+  /** «Vender a técnicos de Magenta»: activo y ciudad (ver magenta-parts/magenta-sales.ts). Null = no vende. */
+  @Column({ type: 'json', nullable: true })
+  magentaSales: { enabled: boolean; city: string } | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

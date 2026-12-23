@@ -1,3 +1,4 @@
+import { MagentaPartsModule } from './magenta-parts/magenta-parts.module';
 import { WithholdingsModule } from './withholdings/withholdings.module';
 import { WithholdingConcept } from './withholdings/entities/withholding-concept.entity';
 import { PriceListsModule } from './price-lists/price-lists.module';
@@ -138,6 +139,8 @@ import { CashModule } from './cash/cash.module';
     AuthModule,
     // InOut en sitio: licencia firmada (en la nube no hace nada)
     OnpremLicenseModule,
+    // Repuestos para los técnicos de Magenta
+    MagentaPartsModule,
     TenantBrandingModule,
     BusinessModulesModule,
     DiningModule,
