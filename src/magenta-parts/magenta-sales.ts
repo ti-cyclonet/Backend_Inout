@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { normalizeSector, Sector } from '../business-modules/business-modules.catalog';
+import { PART_ITEM_TYPES, PartItemType } from './magenta-parts.dto';
 
 /**
  * «Vender a técnicos de Magenta»: el negocio decide si sus artículos salen en
@@ -8,6 +10,28 @@ export interface MagentaSales {
   enabled: boolean;
   /** Ciudad del almacén: Magenta muestra primero los de la ciudad del técnico. */
   city: string;
+}
+
+/**
+ * Tipos de negocio que pueden vender repuestos o insumos a un técnico. A los
+ * demás (moda, restaurante, belleza, salud, deportes) no se les ofrece.
+ */
+export const MAGENTA_SECTORS: Sector[] = ['general', 'hardware', 'retail', 'electronics', 'automotive', 'home', 'services', 'manufacturing'];
+
+export const sellsToTechnicians = (sector: unknown): boolean => MAGENTA_SECTORS.includes(normalizeSector(sector));
+
+/** Marca «lo ofrezco a los técnicos» de un artículo. */
+export interface PartMark { itemType: PartItemType; itemId: string; marked: boolean }
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Artículos que el negocio marcó o desmarcó. Sin lista no cambia ninguno. */
+export function validateMarks(raw: any): PartMark[] {
+  if (raw === undefined || raw === null) return [];
+  const valid = Array.isArray(raw) && raw.length <= 5000
+    && raw.every((m) => PART_ITEM_TYPES.includes(m?.itemType) && UUID.test(String(m?.itemId)) && typeof m?.marked === 'boolean');
+  if (!valid) throw new BadRequestException('Revisa los artículos que marcaste.');
+  return raw.map(({ itemType, itemId, marked }) => ({ itemType, itemId, marked }));
 }
 
 /**

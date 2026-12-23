@@ -63,6 +63,10 @@ export class Product {
   @Column({ type: 'boolean', nullable: false, default: true })
   blnMarketplaceVisible: boolean;
 
+  /** Repuesto o insumo que el negocio ofrece a los técnicos de Magenta (magenta-parts). */
+  @Column({ type: 'boolean', nullable: false, default: false })
+  blnMagentaPart: boolean;
+
   /** Video del producto: enlace de YouTube, Vimeo, TikTok o Instagram (common/product-video.ts). */
   @Column({ type: 'varchar', length: 300, nullable: true })
   strVideoUrl: string | null;

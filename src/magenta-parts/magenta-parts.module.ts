@@ -24,6 +24,12 @@ export class MagentaSalesController {
     return this.parts.getSettings(tenantId);
   }
 
+  @Get('items')
+  @Roles('admin', 'operator', 'viewer')
+  items(@GetTenantId() tenantId: string) {
+    return this.parts.items(tenantId);
+  }
+
   @Patch()
   @Roles('admin')
   update(@GetTenantId() tenantId: string, @Body() body: any) {

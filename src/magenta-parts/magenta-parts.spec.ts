@@ -1,5 +1,5 @@
 import { InternalKeyGuard } from '../common/internal-key.guard';
-import { cityKey, resolveMagentaSales, searchWords, validateMagentaSales } from './magenta-sales';
+import { cityKey, resolveMagentaSales, searchWords, sellsToTechnicians, validateMagentaSales, validateMarks } from './magenta-sales';
 
 const business = { name: 'Refrigeración Caribe', nit: '900.1-1', phone: '3001234567' };
 
@@ -22,6 +22,19 @@ describe('vender a técnicos de Magenta', () => {
 
   it('apagarlo no pide nada y conserva la ciudad', () =>
     expect(validateMagentaSales({ enabled: false, city: 'Cali' }, { name: '', nit: '', phone: '' })).toEqual({ enabled: false, city: 'Cali' }));
+});
+
+describe('a quién se le ofrece y qué artículos', () => {
+  it.each([['general', true], ['hardware', true], ['Retail', true], [undefined, true], ['fashion', false], ['restaurant', false], ['beauty', false], ['health', false], ['sports', false]])(
+    'sector %s: %s', (sector, yes) => expect(sellsToTechnicians(sector)).toBe(yes));
+
+  const itemId = 'a1000000-0000-4000-8000-000000000001';
+  it('marcas válidas; sin lista no cambia ninguna', () => {
+    expect(validateMarks(undefined)).toEqual([]);
+    expect(validateMarks([{ itemType: 'product', itemId, marked: true, otro: 1 }])).toEqual([{ itemType: 'product', itemId, marked: true }]);
+  });
+  it.each([['tipo', { itemType: 'kit', itemId, marked: true }], ['id', { itemType: 'product', itemId: "x' or 1=1", marked: true }], ['valor', { itemType: 'product', itemId, marked: 'si' }]])(
+    'rechaza %s inválido', (_n, m) => expect(() => validateMarks([m])).toThrow('artículos'));
 });
 
 describe('clave interna', () => {

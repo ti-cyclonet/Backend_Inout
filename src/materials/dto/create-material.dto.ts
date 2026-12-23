@@ -68,6 +68,11 @@ export class CreateMaterialDto {
   @IsOptional()
   blnMarketplaceVisible?: boolean;
 
+  /** Repuesto o insumo que se ofrece a los técnicos de Magenta. */
+  @IsBoolean()
+  @IsOptional()
+  blnMagentaPart?: boolean;
+
   /** Enlace del video (YouTube, Vimeo, TikTok o Instagram); '' o null lo quita. Lo normaliza el servicio. */
   @IsOptional()
   @IsString()
