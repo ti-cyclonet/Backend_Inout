@@ -44,9 +44,28 @@ export const STORE_LEGAL_VERSIONS = { terms: '2026-09-25', habeasData: '2026-09-
 export const plain = (v: unknown): string =>
   String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
-/** «Bogotá D.C.», «Bogotá, Colombia» y «bogota» son la misma ciudad. */
+/**
+ * Municipios vecinos: un técnico de Turbaco le compra a un almacén de
+ * Cartagena. No van nombres que también son de otra región (p. ej. Barbosa).
+ */
+const NEIGHBORS: Record<string, string[]> = {
+  bogota: ['soacha', 'chia', 'cajica', 'cota', 'funza', 'mosquera', 'madrid', 'la calera'],
+  medellin: ['bello', 'itagui', 'envigado', 'sabaneta', 'la estrella', 'caldas', 'copacabana', 'girardota'],
+  cali: ['santiago de cali', 'yumbo', 'jamundi', 'palmira', 'candelaria'],
+  barranquilla: ['soledad', 'malambo', 'puerto colombia', 'galapa'],
+  cartagena: ['turbaco', 'turbana', 'arjona', 'clemencia'],
+  bucaramanga: ['floridablanca', 'giron', 'piedecuesta'],
+  cucuta: ['san jose de cucuta', 'los patios', 'villa del rosario', 'el zulia'],
+  pereira: ['dosquebradas', 'la virginia'],
+  manizales: ['villamaria'],
+  armenia: ['calarca', 'circasia', 'la tebaida', 'montenegro'],
+};
+const MAIN_CITY = new Map(Object.entries(NEIGHBORS).flatMap(([city, near]) => near.map((n) => [n, city] as const)));
+
+/** «Bogotá D.C.», «Bogotá, Colombia», «bogota» y «Soacha» son la misma ciudad para comprar. */
 export function cityKey(v: unknown): string {
-  return plain(String(v ?? '').split(/[,(/]/)[0]).replace(/\bd\.? ?c\.?$/, '').replace(/ de indias$/, '').replace(/[^a-zñ ]/g, '').trim();
+  const key = plain(String(v ?? '').split(/[,(/]/)[0]).replace(/\bd\.? ?c\.?$/, '').replace(/ de indias$/, '').replace(/[^a-zñ ]/g, '').trim();
+  return MAIN_CITY.get(key) || key;
 }
 
 /** Palabras de la búsqueda (todas deben estar en el artículo). */
