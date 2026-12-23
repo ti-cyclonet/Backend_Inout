@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import { BusinessParamsService } from '../config/business-params.service';
@@ -14,7 +14,7 @@ import { isOpenAt, nextOpening, resolveScheduling } from '../orders/scheduling';
 import { PricingService } from '../promotions/pricing.service';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
 import { PartItemType, PartLineDto, PartOrderDto, PartQuoteDto, SearchPartsQuery } from './magenta-parts.dto';
-import { cityKey, MagentaSales, resolveMagentaSales, searchWords, STORE_LEGAL_VERSIONS, validateMagentaSales } from './magenta-sales';
+import { cityKey, MagentaSales, resolveMagentaSales, searchWords, sellsToTechnicians, STORE_LEGAL_VERSIONS, validateMagentaSales, validateMarks } from './magenta-sales';
 
 /** Formas de pago que no exigen una cuenta de cliente en la tienda. */
 const GUEST_PLANS: PaymentPlan[] = ['CONTRA_ENTREGA', 'CONTADO', 'MITAD_MITAD'];
@@ -35,11 +35,20 @@ interface PartRow {
   available: number;
   madeToOrder: boolean;
   imageUrl: string | null;
+  /** El negocio lo ofrece a los técnicos. */
+  marked: boolean;
 }
+
+/** Tabla de cada tipo de artículo. */
+const TABLES: Record<PartItemType, string> = { product: 'products', material: 'materials', material_t: 'materials-t' };
+
+/** Lo que ve el panel: `offered` = el tipo de negocio puede vender a técnicos; `articles` = los marcados que salen. */
+export interface MagentaSettings extends MagentaSales { offered: boolean; articles: number }
 
 /**
  * Repuestos para Magenta: el técnico busca y pide a los negocios que activaron
- * «Vender a técnicos de Magenta». El pedido es uno normal de la tienda en línea
+ * «Vender a técnicos de Magenta», y solo ve los artículos que marcaron como
+ * repuesto o insumo. El pedido es uno normal de la tienda en línea
  * (origen MAGENTA); aquí solo se arma y se consulta. Lo usa el backend de
  * Magenta con la clave interna, no el navegador.
  */
@@ -59,18 +68,49 @@ export class MagentaPartsService {
 
   // ─── Configuración del negocio ─────────────────────────────────────────────
 
-  async getSettings(tenantId: string): Promise<MagentaSales> {
-    return resolveMagentaSales((await this.configs.getConfig(tenantId))?.magentaSales);
+  async getSettings(tenantId: string): Promise<MagentaSettings> {
+    if (!(await this.offered(tenantId))) return { offered: false, enabled: false, city: '', articles: 0 };
+    const [config, rows] = await Promise.all([this.configs.getConfig(tenantId), this.find([tenantId], { limit: 5000 })]);
+    return { offered: true, ...resolveMagentaSales(config?.magentaSales), articles: rows.length };
   }
 
-  async updateSettings(tenantId: string, body: any): Promise<MagentaSales> {
+  /** Artículos que el negocio puede ofrecer (los de su tienda en línea), marcados o no. */
+  async items(tenantId: string) {
+    if (!(await this.offered(tenantId))) return [];
+    return (await this.find([tenantId], { all: true, limit: 5000 }))
+      .map(({ itemType, itemId, name, brand, price, available, madeToOrder, marked }) => ({ itemType, itemId, name, brand, price, available, madeToOrder, marked }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }
+
+  /** ¿Se le ofrece a su tipo de negocio? Si Authoriza no responde, no se castiga al negocio. */
+  private async offered(tenantId: string): Promise<boolean> {
+    try {
+      return sellsToTechnicians((await this.limits.fetchLimits(tenantId)).businessSector);
+    } catch {
+      return true;
+    }
+  }
+
+  async updateSettings(tenantId: string, body: any): Promise<MagentaSettings> {
+    if (body?.enabled === true && !(await this.offered(tenantId))) {
+      throw new BadRequestException('Vender a técnicos de Magenta no aplica para tu tipo de negocio.');
+    }
+    const marks = validateMarks(body?.items);
     const config = await this.configs.configFor(tenantId);
     const business = await this.identity(config, true);
     const value = validateMagentaSales(body, business);
     if (value.enabled) await this.limits.assertFeature(tenantId, 'fTiendaOnline');
     config.magentaSales = value;
     await this.configs.save(config);
-    return value;
+    for (const type of Object.keys(TABLES) as PartItemType[]) {
+      for (const marked of [true, false]) {
+        const ids = marks.filter((m) => m.itemType === type && m.marked === marked).map((m) => m.itemId);
+        if (ids.length) {
+          await this.dataSource.query(`UPDATE manufacturing."${TABLES[type]}" SET "blnMagentaPart" = $3 WHERE "strTenantId" = $1 AND "strId"::text = ANY($2)`, [tenantId, ids, marked]);
+        }
+      }
+    }
+    return this.getSettings(tenantId);
   }
 
   /** Nombre, NIT y contacto que el técnico ve antes de comprar. */
@@ -103,48 +143,52 @@ export class MagentaPartsService {
     return rows.filter((_, i) => open[i]).map((c) => Object.assign(c, { sales: resolveMagentaSales(c.magentaSales) })).filter((c) => c.sales.enabled);
   }
 
-  /** Contrato activo, con tienda en línea y sin la prueba vencida. Si Authoriza no responde, no se castiga al negocio. */
+  /** Contrato activo de un tipo de negocio que vende a técnicos, con tienda en línea y sin la prueba vencida. Si Authoriza no responde, no se castiga al negocio. */
   private async canSell(tenantId: string): Promise<boolean> {
     try {
-      await this.limits.fetchLimits(tenantId);
+      if (!sellsToTechnicians((await this.limits.fetchLimits(tenantId)).businessSector)) return false;
     } catch (err) {
       if (err instanceof ForbiddenException) return false;
     }
     return (await this.limits.isFeatureEnabled(tenantId, 'fTiendaOnline')) && !(await this.limits.isTrialLocked(tenantId));
   }
 
-  /** Artículos visibles en la tienda. Con `ids`, solo esos; con `words`, los que las tengan todas. */
-  private async find(tenants: string[], filter: { ids?: string[]; words?: string[] }): Promise<PartRow[]> {
+  /**
+   * Artículos de la tienda marcados para los técnicos (con `all`, también los
+   * no marcados). Con `ids`, solo esos; con `words`, los que las tengan todas.
+   */
+  private async find(tenants: string[], filter: { ids?: string[]; words?: string[]; all?: boolean; limit?: number }): Promise<PartRow[]> {
     if (!tenants.length) return [];
     const args: any[] = [tenants];
     const conditions = (prefix: string, extra: string) => {
       const text = `translate(lower(concat_ws(' ', ${prefix}."strName", ${prefix}."strBrand", ${prefix}."strDescription"${extra})), 'áéíóúü', 'aeiouu')`;
-      const parts: string[] = [];
+      const parts: string[] = filter.all ? [] : [`${prefix}."blnMagentaPart"`];
       if (filter.ids) parts.push(`${prefix}."strId"::text = ANY($2)`);
       (filter.words || []).forEach((_, i) => parts.push(`strpos(${text}, $${i + 2}) > 0`));
       return parts.length ? ` AND ${parts.join(' AND ')}` : '';
     };
     if (filter.ids) args.push(filter.ids);
     else args.push(...(filter.words || []));
+    const limit = filter.limit || 300;
     const free = (a: string) => `(COALESCE(${a}."ingQuantity", 0) - COALESCE(${a}."ingReservedStock", 0))`;
     const image = (a: string, type: string) =>
       `(SELECT i."strImageUrl" FROM manufacturing.images i WHERE i."strEntityId" = ${a}."strId" AND i."strEntityType" = '${type}' AND i."strStatus" = 'active' ORDER BY i."dtmCreationDate" LIMIT 1)`;
     // Los productos «para armar» necesitan opciones que Magenta no pide: no salen
     const products = this.dataSource.query(
       `SELECT p."strId", p."strTenantId" AS "storeId", p."strName" AS name, p."strBrand" AS brand, p."strDescription" AS description,
-              p."fltPrice" AS price, ${free('p')} AS available, p."blnMadeToOrder" AS "madeToOrder", p."strCollectionId", ${image('p', 'product')} AS "imageUrl"
+              p."fltPrice" AS price, ${free('p')} AS available, p."blnMadeToOrder" AS "madeToOrder", p."blnMagentaPart" AS marked, p."strCollectionId", ${image('p', 'product')} AS "imageUrl"
          FROM manufacturing.products p
         WHERE p."strTenantId" = ANY($1) AND p."blnMarketplaceVisible" AND lower(p."strStatus") = 'active' AND p."fltPrice" > 0
           AND (p."jsonChoiceGroups" IS NULL OR json_typeof(p."jsonChoiceGroups") <> 'array' OR json_array_length(p."jsonChoiceGroups") = 0)
           ${conditions('p', '')}
-        ORDER BY p."strName" LIMIT 300`, args);
+        ORDER BY p."strName" LIMIT ${limit}`, args);
     const materials = (table: string, imageType: string, made: string, alive: string) => this.dataSource.query(
       `SELECT m."strId", m."strTenantId" AS "storeId", m."strName" || ' - ' || m."strSalePresentation" AS name, m."strBrand" AS brand, m."strDescription" AS description,
-              m."fltSalePrice" AS price, ${free('m')} / m."fltPresentationQuantity" AS available, ${made} AS "madeToOrder", ${image('m', imageType)} AS "imageUrl"
+              m."fltSalePrice" AS price, ${free('m')} / m."fltPresentationQuantity" AS available, ${made} AS "madeToOrder", m."blnMagentaPart" AS marked, ${image('m', imageType)} AS "imageUrl"
          FROM manufacturing."${table}" m
         WHERE m."strTenantId" = ANY($1) AND m."blnForResale" AND m."blnMarketplaceVisible" AND lower(m."strStatus") = 'active'
           AND m."fltSalePrice" > 0 AND m."fltPresentationQuantity" > 0 ${alive} ${conditions('m', ', m."strSalePresentation"')}
-        ORDER BY m."strName" LIMIT 300`, args);
+        ORDER BY m."strName" LIMIT ${limit}`, args);
     const [p, m, t] = await Promise.all([
       products,
       materials('materials', 'material', 'false', 'AND m."dtmDeletedAt" IS NULL'),
@@ -154,7 +198,7 @@ export class MagentaPartsService {
     const visible = await applyCollectionVisibility(this.dataSource, p as any[]);
     const row = (itemType: PartItemType) => (r: any): PartRow => ({
       storeId: r.storeId, itemType, itemId: r.strId, name: r.name, brand: r.brand || null, description: r.description || null,
-      price: Number(r.price), available: Math.max(0, Math.floor(Number(r.available) || 0)), madeToOrder: !!r.madeToOrder, imageUrl: r.imageUrl || null,
+      price: Number(r.price), available: Math.max(0, Math.floor(Number(r.available) || 0)), madeToOrder: !!r.madeToOrder, imageUrl: r.imageUrl || null, marked: !!r.marked,
     });
     return [...visible.map(row('product')), ...m.map(row('material')), ...t.map(row('material_t'))];
   }
@@ -175,10 +219,10 @@ export class MagentaPartsService {
       const s = byId.get(id)!;
       return [id, (await this.identity(s)).name || s.slug || 'Almacén'] as const;
     })));
-    return rows.map(({ storeId, ...r }) => ({
+    return rows.map(({ storeId, marked: _marked, ...r }) => ({
       ...r,
       description: r.description?.slice(0, 300) || null,
-      store: { id: storeId, name: names.get(storeId)!, city: byId.get(storeId)!.sales.city, near: near({ storeId, ...r }) },
+      store: { id: storeId, name: names.get(storeId)!, city: byId.get(storeId)!.sales.city, near: !!mine && cityKey(byId.get(storeId)!.sales.city) === mine },
     }));
   }
 
