@@ -584,7 +584,11 @@ export class OrdersService {
    * obligatorio iniciar sesión para comprar. Si el comprador dio su correo,
    * además queda registrado en Authoriza como cliente potencial (best-effort,
    * no bloquea el pedido si esa llamada falla). */
-  async createFromMarketplace(createDto: CreateMarketplaceOrderDto, meta: ConsentMeta = {}) {
+  async createFromMarketplace(
+    createDto: CreateMarketplaceOrderDto,
+    meta: ConsentMeta = {},
+    origin: { source: 'MAGENTA'; externalRef: string } | null = null,
+  ) {
     // Usar un bono exige cuenta de cliente registrada en la tienda
     if (createDto.giftCardIds?.length) {
       throw new BadRequestException('Inicia sesión o crea tu cuenta en la tienda para pagar con tus bonos.');
@@ -594,7 +598,7 @@ export class OrdersService {
     const savedOrder = await this.saveMarketplaceOrder(createDto, {
       customerId: null,
       customerName: `${createDto.customerName} | ${createDto.customerPhone}${delivery.address ? ' | ' + delivery.address : ''}`,
-    }, meta, delivery);
+    }, meta, delivery, null, origin);
 
     // Todo invitado queda como CLIENTE POTENCIAL en Authoriza (potential_users),
     // con o sin correo, para poder invitarlo luego a usar la aplicación.
@@ -644,6 +648,7 @@ export class OrdersService {
     meta: ConsentMeta,
     delivery: FulfillmentResult,
     redeem: { customer: StoreCustomer; ids: string[] } | null = null,
+    origin: { source: 'MAGENTA'; externalRef: string } | null = null,
   ) {
     const { tenantId } = createDto;
 
@@ -741,7 +746,8 @@ export class OrdersService {
 
       const orderCode = await this.generateOrderCode(tenantId);
       const order = manager.create(Order, {
-        source: createDto.source === 'MARKET' ? 'MARKET' : 'STORE',
+        source: origin?.source ?? (createDto.source === 'MARKET' ? 'MARKET' : 'STORE'),
+        externalRef: origin?.externalRef ?? null,
         tenantId,
         orderCode,
         status: OrderStatus.CONFIRMED,
