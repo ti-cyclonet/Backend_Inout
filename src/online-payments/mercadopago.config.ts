@@ -162,10 +162,17 @@ export function verifyWebhookSignature(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** external_reference de los pagos de pedidos: "inout:<tenantId>:<orderId>". */
-export const orderReference = (tenantId: string, orderId: string) => `inout:${tenantId}:${orderId}`;
+/**
+ * external_reference de los pagos de pedidos: "inout-<orderId>" (42 caracteres).
+ * Mercado Pago admite máximo 64, solo letras, números, "-" y "_". El negocio no
+ * cabe aquí: llega en la notification_url y el pedido se busca dentro de él.
+ */
+export const orderReference = (orderId: string) => `inout-${orderId}`;
 
-export function parseOrderReference(ref: string | null | undefined): { tenantId: string; orderId: string } | null {
-  const m = /^inout:([^:]+):([0-9a-f-]{36})$/i.exec(String(ref || ''));
-  return m ? { tenantId: m[1], orderId: m[2] } : null;
+/** El id del pedido, o null si el pago no es de un pedido de InOut. */
+export function parseOrderReference(ref: string | null | undefined): string | null {
+  return /^inout-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(String(ref || ''))?.[1] ?? null;
 }
+
+/** Nombre que ve el cliente en el extracto de su tarjeta (Mercado Pago admite máximo 13 caracteres). */
+export const STATEMENT_DESCRIPTOR = 'INOUT';
