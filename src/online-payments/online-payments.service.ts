@@ -15,6 +15,7 @@ import { MercadoPagoClient } from './mercadopago.client';
 import { PlatformCommissionSource } from './platform-commission.source';
 import {
   MercadoPagoConfig,
+  STATEMENT_DESCRIPTOR,
   commissionFor,
   decryptToken,
   encryptToken,
@@ -222,12 +223,12 @@ export class OnlinePaymentsService implements OnApplicationBootstrap {
     const trackUrl = `${c.appUrl}/marketplace/${encodeURIComponent(order.tenantId)}/pedido/${trackingToken}`;
     const pref = await this.mp.createPreference(c, accessToken, {
       items: [{ id: order.id, title: `Pedido ${order.orderCode || ''}`.trim(), quantity: 1, unit_price: amount, currency_id: 'COP' }],
-      external_reference: orderReference(order.tenantId, order.id),
+      external_reference: orderReference(order.id),
       marketplace_fee: this.commission ? await this.commission.fee(amount, c.commissionPercent) : commissionFor(amount, c.commissionPercent),
       notification_url: `${c.publicApiUrl}/online-payments/mercadopago/webhook?t=${encodeURIComponent(order.tenantId)}`,
       back_urls: { success: `${trackUrl}?pago=ok`, pending: `${trackUrl}?pago=pendiente`, failure: `${trackUrl}?pago=error` },
       auto_return: 'approved',
-      statement_descriptor: 'CYCLONET INOUT',
+      statement_descriptor: STATEMENT_DESCRIPTOR,
     }, `${order.id}:${Math.round(Number(order.amountPaid) || 0)}:${amount}`);
     return { url: pref.init_point, amount };
   }
@@ -253,18 +254,26 @@ export class OnlinePaymentsService implements OnApplicationBootstrap {
     const acc = await this.accounts.findOne({ where: { tenantId: input.tenantId } });
     if (!acc?.accessTokenEnc) return { ok: true, result: 'no-account' };
     const payment = await this.mp.getPayment(c, await this.accessToken(acc, c), paymentId);
-    const ref = parseOrderReference(payment.external_reference);
-    if (!ref || ref.tenantId !== input.tenantId) return { ok: true, result: 'not-ours' };
+    const orderId = parseOrderReference(payment.external_reference);
+    if (!orderId) return { ok: true, result: 'not-ours' };
     if (payment.status !== 'approved') return { ok: true, result: `status:${payment.status}` };
 
-    const r = await this.orderPayments.registerOnlinePayment({
-      tenantId: ref.tenantId,
-      orderId: ref.orderId,
-      amount: Number(payment.transaction_amount),
-      providerReference: `MP-${payment.id}`,
-      notes: 'Pago en línea con Mercado Pago',
-    });
-    return { ok: true, result: r.duplicated ? 'duplicated' : 'registered' };
+    try {
+      // Busca el pedido por id Y negocio: el de otra tienda no se toca.
+      const r = await this.orderPayments.registerOnlinePayment({
+        tenantId: input.tenantId,
+        orderId,
+        amount: Number(payment.transaction_amount),
+        providerReference: `MP-${payment.id}`,
+        notes: 'Pago en línea con Mercado Pago',
+      });
+      return { ok: true, result: r.duplicated ? 'duplicated' : 'registered' };
+    } catch (e) {
+      if (!(e instanceof NotFoundException)) throw e;
+      // Reintentar no lo arregla: se responde bien y queda en el registro para revisarlo.
+      this.logger.warn(`Pago MP-${payment.id} aprobado sin pedido ${orderId} en el negocio ${input.tenantId}`);
+      return { ok: true, result: 'not-ours' };
+    }
   }
 
   // ═══════════════════════ Aviso de disponibilidad

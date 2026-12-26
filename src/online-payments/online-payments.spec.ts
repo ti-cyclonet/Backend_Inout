@@ -1,6 +1,7 @@
 import { createHmac } from 'crypto';
-import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import {
+  STATEMENT_DESCRIPTOR,
   commissionFor,
   decryptToken,
   encryptToken,
@@ -71,9 +72,13 @@ describe('Pagos en línea · configuración', () => {
     expect(verifyWebhookSignature({ signature: '', dataId: '123456' }, 'whsec')).toBe(false);
   });
 
-  it('external_reference: negocio y pedido', () => {
+  it('external_reference y descriptor: dentro de los límites de Mercado Pago', () => {
     const id = '11111111-2222-3333-4444-555555555555';
-    expect(parseOrderReference(orderReference('t1', id))).toEqual({ tenantId: 't1', orderId: id });
+    expect(orderReference(id)).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(STATEMENT_DESCRIPTOR.length).toBeLessThanOrEqual(13);
+    expect(parseOrderReference(orderReference(id))).toBe(id);
+    expect(parseOrderReference(`magenta-${id}`)).toBeNull();
+    expect(parseOrderReference(null)).toBeNull();
     expect(parseOrderReference('otra-cosa')).toBeNull();
   });
 
@@ -152,7 +157,7 @@ describe('Pagos en línea · servicio', () => {
     expect(r.amount).toBe(45_900);
     const [, token, pref] = mp.createPreference.mock.calls[0] as any[];
     expect(token).toBe('APP_USR-1');
-    expect(pref).toEqual(expect.objectContaining({ marketplace_fee: 459, external_reference: `inout:t1:${order.id}` }));
+    expect(pref).toEqual(expect.objectContaining({ marketplace_fee: 459, external_reference: `inout-${order.id}`, statement_descriptor: 'INOUT' }));
     expect(pref.notification_url).toBe('https://api.cyclonet.com.co/api/inventory/online-payments/mercadopago/webhook?t=t1');
     expect(pref.back_urls.success).toBe('https://app.cyclonet.com.co/marketplace/t1/pedido/' + 'x'.repeat(32) + '?pago=ok');
   });
@@ -162,13 +167,21 @@ describe('Pagos en línea · servicio', () => {
     const account = { tenantId: 't1', status: 'CONNECTED', accessTokenEnc: encryptToken('APP_USR-1', KEY), tokenExpiresAt: null };
     const { service, mp, orderPayments } = make(account);
     const orderId = '11111111-2222-3333-4444-555555555555';
-    mp.getPayment.mockResolvedValue({ id: 987, status: 'approved', transaction_amount: 45_900, external_reference: `inout:t1:${orderId}` });
+    mp.getPayment.mockResolvedValue({ id: 987, status: 'approved', transaction_amount: 45_900, external_reference: `inout-${orderId}` });
     const v1 = createHmac('sha256', 'whsec').update('id:987;request-id:r1;ts:1;').digest('hex');
     const r = await service.handleWebhook({ tenantId: 't1', signature: `ts=1,v1=${v1}`, requestId: 'r1', query: { 'data.id': '987', type: 'payment' }, body: { type: 'payment', data: { id: '987' } } });
     expect(r.result).toBe('registered');
     expect(orderPayments.registerOnlinePayment).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', orderId, amount: 45_900, providerReference: 'MP-987' }));
     await expect(service.handleWebhook({ tenantId: 't1', signature: 'ts=1,v1=malo', requestId: 'r1', query: { 'data.id': '987' }, body: { type: 'payment', data: { id: '987' } } }))
       .rejects.toBeInstanceOf(UnauthorizedException);
+
+    // El pedido no es de ese negocio (o ya no existe): no se registra y no se pide reintento
+    const notify = () => service.handleWebhook({ tenantId: 't1', signature: `ts=1,v1=${v1}`, requestId: 'r1', query: { 'data.id': '987', type: 'payment' }, body: { type: 'payment', data: { id: '987' } } });
+    orderPayments.registerOnlinePayment.mockRejectedValueOnce(new NotFoundException('Pedido no encontrado'));
+    expect((await notify()).result).toBe('not-ours');
+    // Una falla nuestra sí se propaga, para que Mercado Pago reintente
+    orderPayments.registerOnlinePayment.mockRejectedValueOnce(new Error('BD caída'));
+    await expect(notify()).rejects.toThrow('BD caída');
   });
 });
 
