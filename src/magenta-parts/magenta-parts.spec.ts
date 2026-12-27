@@ -1,3 +1,5 @@
+import { onpremLicense } from '../onprem-license/onprem-license';
+import { MagentaPartsService } from './magenta-parts.service';
 import { InternalKeyGuard } from '../common/internal-key.guard';
 import { cityKey, resolveMagentaSales, searchWords, sellsToTechnicians, validateMagentaSales, validateMarks } from './magenta-sales';
 
@@ -51,5 +53,20 @@ describe('clave interna', () => {
   it('sin clave configurada no entra nadie', () => {
     process.env.INTERNAL_API_KEY = '';
     expect(() => enter('')).toThrow();
+  });
+});
+
+describe('instalación en servidor propio', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const service = () => new MagentaPartsService(
+    {} as any, {} as any, {} as any, { fetchLimits: async () => ({ businessSector: 'hardware' }) } as any, {} as any, {} as any,
+  );
+
+  it('no ofrece vender a técnicos, aunque el tipo de negocio aplique', async () => {
+    jest.spyOn(onpremLicense, 'isOnprem').mockReturnValue(true);
+    expect(await service().getSettings('t1')).toEqual({ offered: false, enabled: false, city: '', articles: 0 });
+    expect(await service().items('t1')).toEqual([]);
+    await expect(service().updateSettings('t1', { enabled: true })).rejects.toThrow('no aplica');
   });
 });
