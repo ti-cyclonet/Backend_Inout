@@ -40,6 +40,7 @@ if [ "$modo" = paquete ]; then
     echo "  sh scripts/actualizar.sh --paquete /ruta/de/la/instalacion/onprem"
     exit 1
   fi
+  ruta=$(CDPATH= cd -- "$ruta" && pwd) # en Windows, Docker la da como C:\...
   [ "$ruta" != "$ONPREM_DIR" ] || { echo "Esta carpeta ya es la instalación. Descomprime el paquete nuevo en otra parte."; exit 1; }
   echo "Instalación actual: $ruta"
   verificar_imagenes "$ONPREM_DIR/imagenes.tar"
@@ -74,6 +75,12 @@ fi
 # Con --paquete el respaldo ya se hizo, antes de cambiar los archivos
 [ "${INOUT_PASO_PAQUETE:-}" = 1 ] || sh "$ONPREM_DIR/scripts/respaldar.sh"
 
+# Antes de fijar la versión: si la carga falla (p. ej. disco lleno), todo sigue como estaba
+if [ -n "$archivo" ]; then
+  echo "Cargando imágenes desde $archivo..."
+  docker load < "$archivo"
+fi
+
 if [ -n "${1:-}" ]; then
   poner_env INOUT_REF "$1"
   poner_env FRONTEND_REF "$1"
@@ -93,8 +100,6 @@ fi
 
 # Las tablas nuevas o columnas nuevas las crea cada backend al arrancar (synchronize).
 if [ -n "$archivo" ]; then
-  echo "Cargando imágenes desde $archivo..."
-  docker load -i "$archivo"
   asegurar_bases
   dc up -d --no-build
 else

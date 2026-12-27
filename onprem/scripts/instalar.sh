@@ -32,7 +32,7 @@ if [ "${1:-}" = "--archivo" ]; then
   [ -f "${2:-}" ] || { echo "No existe el archivo de imágenes: ${2:-}"; exit 1; }
   verificar_imagenes "$2"
   echo "Cargando imágenes desde $2..."
-  docker load -i "$2"
+  docker load < "$2"
   asegurar_bases
   dc up -d --no-build
 else
