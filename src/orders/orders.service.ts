@@ -3,7 +3,8 @@ import { LotsService } from '../lots/lots.service';
 import { LotPick } from '../lots/fefo';
 import { Injectable, NotFoundException, BadRequestException, HttpException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, Between, In, Not } from 'typeorm';
+import { Repository, DataSource, Between, In, IsNull, Not, Raw } from 'typeorm';
+import { MAX_ACCOUNT_ORDERS, customerOrderSummary } from './customer-orders';
 import { Order, OrderStatus } from './entities/order.entity';
 import { Product } from '../products/entities/product.entity';
 import { ProductsService } from '../products/products.service';
@@ -853,6 +854,31 @@ export class OrdersService {
       customerPhone: last.customerPhone || null,
       customerAddress: last.customerAddress || null,
     };
+  }
+
+  /**
+   * «Mis pedidos» de un cliente con sesión en esta tienda: los de su cuenta y
+   * los que hizo como invitado con el mismo correo (el de la cuenta está
+   * confirmado con un código, y a ese correo ya le llegó el enlace).
+   */
+  async findCustomerOrders(tenantId: string, customerId: string, email: string | null = null) {
+    const accountEmail = (email || '').trim().toLowerCase();
+    const orders = await this.orderRepository.find({
+      where: [
+        { tenantId, customerId, trackingToken: Not(IsNull()) },
+        ...(accountEmail
+          ? [{
+              tenantId,
+              customerId: IsNull(),
+              trackingToken: Not(IsNull()),
+              customerEmail: Raw((col) => `LOWER(${col}) = :accountEmail`, { accountEmail }),
+            }]
+          : []),
+      ],
+      order: { createdAt: 'DESC' },
+      take: MAX_ACCOUNT_ORDERS,
+    });
+    return orders.map(customerOrderSummary);
   }
 
   /**
