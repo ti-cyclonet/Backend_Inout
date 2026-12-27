@@ -5,6 +5,7 @@ import { OrdersService } from './orders.service';
 import { CreateMarketplaceOrderDto, MarketplaceSlotsQueryDto } from './dto/create-marketplace-order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrderPaymentsService } from './order-payments.service';
+import { OrderAutomationService } from './order-automation.service';
 import { OrderPaymentDto } from './dto/order-payment.dto';
 import { LimitEnforcementService, STORE_PAUSED_MESSAGE } from '../usage-counters/limit-enforcement.service';
 
@@ -14,7 +15,14 @@ export class OrdersMarketplaceController {
     private readonly ordersService: OrdersService,
     private readonly orderPaymentsService: OrderPaymentsService,
     private readonly limitEnforcementService: LimitEnforcementService,
+    private readonly automation: OrderAutomationService,
   ) {}
+
+  /** Correo con el enlace de seguimiento. No demora ni daña el pedido si falla. */
+  private notifyReceived<T extends { order: any }>(result: T): T {
+    void this.automation.sendOrderReceived(result.order);
+    return result;
+  }
 
   /** Franjas disponibles de un día para lo que hay en el carrito (público). */
   @Post('marketplace/slots')
@@ -54,7 +62,7 @@ export class OrdersMarketplaceController {
     // Sin sesión no pasa por TrialLockInterceptor: prueba vencida → tienda en pausa
     await this.limitEnforcementService.assertNotTrialLocked(createDto.tenantId, STORE_PAUSED_MESSAGE);
     await this.limitEnforcementService.assertFeature(createDto.tenantId, 'fTiendaOnline');
-    return this.ordersService.createFromMarketplace(createDto, this.requestMeta(req));
+    return this.notifyReceived(await this.ordersService.createFromMarketplace(createDto, this.requestMeta(req)));
   }
 
   /**
@@ -74,6 +82,17 @@ export class OrdersMarketplaceController {
     return this.ordersService.findLastMarketplaceContact(user.tenantId, user.id);
   }
 
+  /** «Mis pedidos» del cliente con sesión, desde cualquier dispositivo. */
+  @UseGuards(JwtAuthGuard)
+  @Get('marketplace/me/orders')
+  myOrders(@Req() req: Request) {
+    const user = req.user as any;
+    if (user?.role !== 'clienteInout' || !user?.tenantId) {
+      throw new ForbiddenException('Solo cuentas de cliente.');
+    }
+    return this.ordersService.findCustomerOrders(user.tenantId, user.id, user.email || null);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('marketplace/authenticated')
   async createFromMarketplaceAuthenticated(@Body() createDto: CreateMarketplaceOrderDto, @Req() req: Request) {
@@ -87,11 +106,11 @@ export class OrdersMarketplaceController {
     await this.limitEnforcementService.assertFeature(user.tenantId, 'fTiendaOnline');
     // El tenant del pedido siempre se deriva del token, nunca del body: evita
     // que un cliente de un negocio compre "como sí mismo" en otro negocio.
-    return this.ordersService.createFromMarketplaceAuthenticated(
+    return this.notifyReceived(await this.ordersService.createFromMarketplaceAuthenticated(
       { ...createDto, tenantId: user.tenantId },
       user.id,
       this.requestMeta(req),
       user.email || null,
-    );
+    ));
   }
 }
