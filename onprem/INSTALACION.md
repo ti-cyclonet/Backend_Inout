@@ -134,22 +134,37 @@ sh scripts/licencia.sh /media/usb/inout-empresa-2027-12-31.lic
 sh scripts/crear-empresa.sh
 ```
 
-Para actualizar sin internet, lleva el paquete de la nueva versión y desde la
-carpeta de la instalación actual:
+Para actualizar sin internet, descomprime el paquete de la nueva versión en una
+carpeta **distinta** a la de la instalación y ejecútalo desde ahí:
 
 ```bash
-sh scripts/verificar-paquete.sh /media/usb/inout-onprem-1.3.0.tar.gz   # con su .firma al lado
-tar -xzf /media/usb/inout-onprem-1.3.0.tar.gz -C /media/usb
-sh scripts/actualizar.sh --archivo /media/usb/inout-onprem-1.3.0/onprem/imagenes.tar
+cd /ruta/de/la/instalacion/onprem
+sh scripts/verificar-paquete.sh ~/inout-onprem-1.3.0.tar.gz   # con su .firma al lado
+tar -xzf ~/inout-onprem-1.3.0.tar.gz -C ~
+cd ~/inout-onprem-1.3.0/onprem
+sh scripts/actualizar.sh --paquete                            # encuentra sola la instalación actual
 ```
 
-`instalar.sh` y `actualizar.sh --archivo` comprueban primero que las imágenes
+Si no la encuentra, indícale la carpeta:
+`sh scripts/actualizar.sh --paquete /ruta/de/la/instalacion/onprem`.
+Sirve para cualquier versión instalada, también la 1.0.0. InOut deja de responder
+unos minutos mientras se reinicia.
+
+`instalar.sh` y `actualizar.sh` comprueban primero que las imágenes
 estén firmadas por CycloNet y que no cambiaron. Si la firma no cuadra, se
-detienen sin tocar nada. `actualizar.sh` además hace el respaldo, carga las
-imágenes, fija la versión en `.env` y reinicia.
-Si el paquete trae cambios en `docker-compose.yml`, `nginx/` o `scripts/`,
-cópialos sobre la instalación (sin tocar `.env`, `certs/` ni `respaldos/`)
-antes de correr `actualizar.sh`.
+detienen sin tocar nada. `actualizar.sh` además hace el respaldo, renueva
+`docker-compose.yml`, `nginx/` y `scripts/`, carga las imágenes, fija la versión
+en `.env` y reinicia. Conserva tu `.env`, `certs/` y `docker-compose.override.yml`;
+los archivos anteriores quedan en `respaldos/configuracion-*.tar.gz`. Si cambiaste
+`docker-compose.yml` a mano, pasa esos cambios a `docker-compose.override.yml`
+para que las actualizaciones no los reemplacen.
+
+### Reinstalar sobre datos anteriores
+
+Los datos viven en Docker, no en la carpeta del instalador: borrar la carpeta no
+los borra. Si `instalar.sh` encuentra datos de una instalación anterior, los
+conserva y les pone la clave del `.env` nuevo. Para empezar de cero (**borra todos
+los datos, sin vuelta atrás**): `docker compose down -v` y luego `instalar.sh`.
 
 ## Licencia
 

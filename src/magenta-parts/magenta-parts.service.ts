@@ -7,6 +7,7 @@ import { MarketplaceConfig } from '../marketplace-config/entities/marketplace-co
 import { MarketplaceConfigService } from '../marketplace-config/marketplace-config.service';
 import { storeInfoFrom } from '../marketplace-config/store-info';
 import { DeliveryOptions, resolveDeliveryOptions, resolveFulfillment } from '../orders/delivery-options';
+import { onpremLicense } from '../onprem-license/onprem-license';
 import { Order } from '../orders/entities/order.entity';
 import { OrdersService } from '../orders/orders.service';
 import { balanceDue, computePlanTerms, PaymentPlan, resolvePaymentOptions } from '../orders/payment-plans';
@@ -84,6 +85,8 @@ export class MagentaPartsService {
 
   /** ¿Se le ofrece a su tipo de negocio? Si Authoriza no responde, no se castiga al negocio. */
   private async offered(tenantId: string): Promise<boolean> {
+    // En un servidor propio no hay técnicos: Magenta solo consulta la nube
+    if (onpremLicense.isOnprem()) return false;
     try {
       return sellsToTechnicians((await this.limits.fetchLimits(tenantId)).businessSector);
     } catch {

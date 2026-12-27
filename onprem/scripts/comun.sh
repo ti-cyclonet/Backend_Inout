@@ -37,6 +37,40 @@ psql_db() {
   dc exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$0" -At' "$base" "$@"
 }
 
+asegurar_bases() {
+  # Arranca PostgreSQL y deja listas la clave y las bases de .env. El contenedor solo
+  # las crea con el volumen vacío: si quedaron datos de una instalación anterior (o la
+  # primera creación se interrumpió), .env y la base no coinciden y nada arranca.
+  # No borra datos.
+  dc up -d --no-build db
+  printf 'Esperando a PostgreSQL'
+  i=0
+  until dc exec -T db sh -c 'pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER"' >/dev/null 2>&1; do
+    i=$((i+1))
+    if [ "$i" -gt 90 ]; then echo; echo "PostgreSQL no respondió en 3 minutos. Revisa: docker compose logs db"; exit 1; fi
+    printf '.'; sleep 2
+  done
+  echo ' listo.'
+  if ! dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "SELECT 1"' >/dev/null 2>&1; then
+    echo "En este servidor hay datos de una instalación anterior con otro usuario de base de datos."
+    echo "Pon en DB_USER (.env) el usuario de esa instalación y repite el comando."
+    exit 1
+  fi
+  # Por el nombre del contenedor sí se exige la clave (así se conectan los backends)
+  if ! dc exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$(hostname)" -U "$POSTGRES_USER" -d postgres -c "SELECT 1"' >/dev/null 2>&1; then
+    echo "Hay datos de una instalación anterior con otra clave: se conservan y se les pone la clave de .env."
+    dc exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -v u="$POSTGRES_USER" -v p="$POSTGRES_PASSWORD" -U "$POSTGRES_USER" -d postgres' <<'SQL'
+ALTER ROLE :"u" PASSWORD :'p';
+SQL
+  fi
+  a=$(leer_env AUTHORIZA_DB_NAME); b=$(leer_env INOUT_DB_NAME)
+  for base in "${a:-AuthorizaDB}" "${b:-InoutDB}"; do
+    dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -At -c "SELECT datname FROM pg_database"' | tr -d '\r' | grep -qxF "$base" && continue
+    echo "Faltaba la base de datos $base: se crea."
+    dc exec -T db sh -c 'createdb -U "$POSTGRES_USER" "$0"' "$base"
+  done
+}
+
 esperar_authoriza() {
   printf 'Esperando a Authoriza'
   i=0
