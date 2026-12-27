@@ -7,6 +7,7 @@ import { OrderPayment } from './entities/order-payment.entity';
 import { OrdersService } from './orders.service';
 import { MarketplaceConfigService } from '../marketplace-config/marketplace-config.service';
 import { balanceDue, toBogotaDate } from './payment-plans';
+import { customerOrderLines } from './customer-orders';
 import { bogotaToUtc } from './scheduling';
 import { isDepositExpired, isLayawayExpired, layawayReminderDue } from './order-automation.rules';
 import { LimitEnforcementService } from '../usage-counters/limit-enforcement.service';
@@ -23,6 +24,7 @@ const time = (d: Date) => new Date(d).toLocaleTimeString('es-CO', { timeZone: 'A
  * Tareas automáticas de pedidos del MarketPlace (hora de Colombia):
  * - cada hora: cancela pedidos cuyo anticipo no llegó a tiempo (libera stock);
  * - 8:00: cancela planes separe vencidos y recuerda los que están por vencer;
+ * - al recibir un pedido: correo al comprador con el enlace de seguimiento;
  * - 18:00: resumen al negocio de los pedidos programados de mañana.
  * Los correos salen por las plantillas de Authoriza (/notifications/send).
  */
@@ -142,6 +144,39 @@ export class OrderAutomationService {
     }
     if (sent) this.logger.log(`Resumen de programados enviado a ${sent} negocio(s)`);
     return sent;
+  }
+
+  // ─── Pedido recibido ───
+
+  /**
+   * Correo al comprador apenas hace el pedido, con el enlace para volver a su
+   * seguimiento. Solo si dejó un correo válido. Nunca lanza: el pedido ya quedó.
+   */
+  async sendOrderReceived(order: Order): Promise<boolean> {
+    try {
+      const to = (order?.customerEmail || '').trim();
+      if (!order?.trackingToken || !/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(to)) return false;
+      const cell = 'padding:8px 10px;border-bottom:1px solid #eee';
+      const row = (label: string, value: string) => `<tr><td style="${cell}">${label}</td><td style="${cell};text-align:right;white-space:nowrap">${value}</td></tr>`;
+      const rows = customerOrderLines(order.items).map((l) => row(`${esc(l.quantity)} × ${esc(l.name)}`, money(l.subtotal)));
+      if (Number(order.deliveryFee) > 0) rows.push(row('Domicilio', money(Number(order.deliveryFee))));
+      const pending = Math.round((Number(order.depositRequired) - Number(order.amountPaid)) * 100) / 100;
+      const deadline = order.depositDeadline ? ` antes del ${longDate(order.depositDeadline)} a las ${time(order.depositDeadline)}` : '';
+      return await this.sendMail(order.tenantId, to, 'MARKETPLACE_ORDER_RECEIVED', {
+        customerName: esc(this.customerName(order)),
+        businessName: esc((await this.business(order.tenantId)).name),
+        orderCode: esc(order.orderCode),
+        itemsTable: rows.join(''),
+        total: money(Number(order.total)),
+        scheduleText: order.scheduledStart ? `Programado para el ${longDate(order.scheduledStart)} a las ${time(order.scheduledStart)}.` : '',
+        paymentText: pending >= 1 ? `Para confirmarlo, paga ${money(pending)}${deadline}. En tu pedido ves cómo pagar y puedes subir el comprobante.` : '',
+        trackingUrl: await this.trackingUrl(order),
+        year: String(new Date().getFullYear()),
+      });
+    } catch (err) {
+      this.logger.warn(`No se pudo avisar el pedido ${order?.orderCode}: ${(err as Error).message}`);
+      return false;
+    }
   }
 
   // ─── Helpers ───
