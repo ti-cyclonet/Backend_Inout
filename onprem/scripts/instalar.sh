@@ -32,11 +32,13 @@ if [ "${1:-}" = "--archivo" ]; then
   [ -f "${2:-}" ] || { echo "No existe el archivo de imágenes: ${2:-}"; exit 1; }
   verificar_imagenes "$2"
   echo "Cargando imágenes desde $2..."
-  docker load -i "$2"
+  docker load < "$2"
+  asegurar_bases
   dc up -d --no-build
 else
   echo "Construyendo imágenes (la primera vez tarda varios minutos)..."
   dc build
+  asegurar_bases
   dc up -d
 fi
 esperar_authoriza
@@ -48,6 +50,10 @@ url=$(leer_env PUBLIC_URL)
 codigo=$(dc exec -T inout-api node -e 'console.log(require("./dist/onprem-license/onprem-license").onpremLicense.installationCode())' 2>/dev/null | tr -d '\r' || true)
 echo
 echo "InOut está corriendo en ${url:-http://localhost}"
+case "$url" in
+  ''|*//localhost*) echo "AVISO: PUBLIC_URL (.env) es localhost: desde otros equipos no abrirán los enlaces de los correos."
+     echo "  Pon ahí la dirección de este servidor y ejecuta: docker compose up -d" ;;
+esac
 echo "Código de esta instalación: ${codigo:-(ver sh scripts/licencia.sh)}"
 echo "  CycloNet lo necesita para emitir la licencia (también la de prueba de 30 días)."
 echo "Siguientes pasos:"
