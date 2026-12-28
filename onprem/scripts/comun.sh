@@ -74,7 +74,7 @@ SQL
 esperar_authoriza() {
   printf 'Esperando a Authoriza'
   i=0
-  until dc exec -T authoriza-api node -e "fetch('http://localhost:3000/api/auth/check-email',{method:'POST',headers:{'Content-Type':'application/json'},body:'{\"email\":\"x@x.co\"}'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; do
+  until dc exec -T authoriza-api node -e "fetch('http://localhost:3000/api/auth/check-email',{method:'POST',headers:{'Content-Type':'application/json'},body:'{\"email\":\"x@x.co\"}'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))" </dev/null >/dev/null 2>&1; do
     i=$((i+1))
     if [ "$i" -gt 120 ]; then echo; echo "Authoriza no respondió en 10 minutos. Revisa: docker compose logs authoriza-api"; exit 1; fi
     printf '.'; sleep 5
@@ -85,7 +85,7 @@ esperar_authoriza() {
 esperar_inout() {
   printf 'Esperando a InOut API'
   i=0
-  until dc exec -T inout-api node -e "fetch('http://localhost:3001/api/').then(()=>process.exit(0)).catch(()=>process.exit(1))" >/dev/null 2>&1; do
+  until dc exec -T inout-api node -e "fetch('http://localhost:3001/api/').then(()=>process.exit(0)).catch(()=>process.exit(1))" </dev/null >/dev/null 2>&1; do
     i=$((i+1))
     if [ "$i" -gt 120 ]; then echo; echo "InOut API no respondió en 10 minutos. Revisa: docker compose logs inout-api"; exit 1; fi
     printf '.'; sleep 5

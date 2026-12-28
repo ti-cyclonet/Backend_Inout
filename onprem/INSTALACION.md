@@ -98,6 +98,12 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
    (en Authoriza local la empresa queda con el paquete técnico INOUT ON-PREMISE,
    sin facturación; no se cobra nada desde el servidor).
 
+   Revisa cada dato al escribirlo y al final muestra un resumen para corregir
+   cualquiera: **no se crea nada hasta confirmarlo**. La contraseña no puede ser
+   la temporal del sistema (`1234567890`). Si un intento anterior quedó a medias,
+   repite el comando con el mismo correo o documento y se completa con los datos
+   nuevos.
+
 6. Abre `PUBLIC_URL` en el navegador e inicia sesión con ese correo. Desde
    **Usuarios** el administrador crea las cuentas del resto del equipo (entran
    con la contraseña temporal `1234567890` y el sistema les pide cambiarla).
@@ -334,6 +340,10 @@ sh scripts/cambiar-clave.sh usuario@empresa.com
   sudo mkswap /swapfile && sudo swapon /swapfile`).
 - **"Authoriza no respondió":** revisa `docker compose logs authoriza-api`. La
   primera vez crea todas las tablas y puede tardar uno o dos minutos.
+- **`crear-empresa.sh` dice que el correo ya está registrado, pero la empresa no
+  se terminó de crear** (1.1.0 y anteriores): entra con la contraseña temporal
+  `1234567890`, que el sistema pide cambiar, o usa el `crear-empresa.sh` de una
+  versión más nueva, que completa el registro.
 - **La página carga pero no inicia sesión:** confirma que entras por la misma
   dirección de `PUBLIC_URL` y revisa `docker compose logs web`.
 - **El puerto 80 está ocupado:** cambia `HTTP_PORT` en `.env` y ejecuta
