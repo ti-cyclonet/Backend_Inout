@@ -78,8 +78,9 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
    sh scripts/instalar.sh
    ```
 
-4. Instala la licencia (el archivo `.lic` que entrega CycloNet con el
-   instalable):
+4. Envía a CycloNet el **código de la instalación** que muestra `instalar.sh` al
+   terminar. Con él, CycloNet emite el archivo de licencia (`.lic`), que solo
+   funciona en este servidor. Instálalo:
 
    ```bash
    sh scripts/licencia.sh /ruta/a/inout-empresa-2027-12-31.lic
@@ -114,8 +115,9 @@ sudo usermod -aG docker $USER   # cierra sesión y vuelve a entrar
 ## Instalación sin internet
 
 **En CycloNet:** el paquete lo arma y lo firma GitHub Actions al poner un tag
-`onprem-v<versión>`. Se entrega desde Authoriza (contrato → **Descargar
-instalador**) con un enlace que vence y el `.lic` del contrato. Todo el proceso,
+`onprem-v<versión>`. Se entrega desde Authoriza (contrato → **Instalador
+y licencia**) con un enlace que vence; el `.lic` se emite después, con el código
+que muestra la instalación. Todo el proceso,
 y la configuración de AWS que necesita, está en [DISTRIBUCION.md](DISTRIBUCION.md).
 
 Deja `inout-onprem-<versión>.tar.gz` (≈400 MB), que trae:
@@ -135,7 +137,7 @@ sin conexión):
 tar -xzf inout-onprem-1.2.0.tar.gz
 cd inout-onprem-1.2.0/onprem
 cp .env.example .env && nano .env      # PUBLIC_URL y puertos
-sh scripts/instalar.sh --archivo imagenes.tar
+sh scripts/instalar.sh --archivo imagenes.tar   # al final muestra el código: envíalo a CycloNet
 sh scripts/licencia.sh /media/usb/inout-empresa-2027-12-31.lic
 sh scripts/crear-empresa.sh
 ```
@@ -176,8 +178,9 @@ los datos, sin vuelta atrás**): `docker compose down -v` y luego `instalar.sh`.
 
 La gestión comercial va en la nube: el cliente tiene su contrato de InOut en
 Authoriza de CycloNet y paga sus facturas en FactoNet, como cualquier cliente.
-Con el instalable, CycloNet entrega un **archivo de licencia** (`.lic`) firmado
-a partir de ese contrato. Lleva el cliente, el sector del negocio, las
+Cuando el cliente ya instaló y envía el código de su servidor, CycloNet emite un
+**archivo de licencia** (`.lic`) firmado a partir de ese contrato y amarrado a
+ese código. Lleva el cliente, el sector del negocio, las
 funciones incluidas (`fCaja`, `fLotes`, `fMesas`…), las cantidades (`n*`) y la
 vigencia. El servidor solo verifica la firma: no necesita internet, y el
 archivo no se puede editar (si se modifica, deja de valer).
@@ -193,9 +196,12 @@ archivo no se puede editar (si se modifica, deja de valer).
   pantalla de licencia, donde el administrador instala la nueva. Los datos no se
   tocan.
 - Atrasar la hora del servidor no extiende la vigencia.
+- **Cambio de servidor:** si se restaura un respaldo completo en el equipo nuevo,
+  el código y la licencia van en él. Si se instala desde cero, el código cambia:
+  envíalo a CycloNet para que emita la licencia de ese servidor.
 - **Código de la instalación:** cada servidor tiene uno propio, por ejemplo
   `7K2M-QX9D-4HVA-R8TN`. Lo muestran `instalar.sh`, `sh scripts/licencia.sh` y
-  la pantalla `/licencia`. Una licencia emitida para un código solo sirve en ese
+  la pantalla `/licencia`. Toda licencia se emite para un código y solo sirve en ese
   servidor: si se copia a otro equipo, queda inválida. El código se guarda con
   la licencia y viaja en los respaldos; una instalación nueva desde cero tiene
   un código nuevo.
@@ -225,8 +231,11 @@ licencia de su contrato, que reemplaza la de prueba sin perder datos.
 Authoriza, y con la sesión de un `adminAuthoriza`:
 
 ```bash
-ADMIN_TOKEN=<jwt> node scripts/emitir-licencia.js <contractId> 2027-12-31
+ADMIN_TOKEN=<jwt> node scripts/emitir-licencia.js <contractId> 2027-12-31 --codigo 7K2M-QX9D-4HVA-R8TN
 ```
+
+El contrato recuerda el código: para renovar no hace falta `--codigo`. Si el
+cliente cambió de servidor, pasa el código nuevo y agrega `--cambiar-servidor`.
 
 Deja `inout-<cliente>-2027-12-31.lic` en la carpeta actual. Requiere
 `ONPREM_LICENSE_PRIVATE_KEY` (clave privada Ed25519) en el Authoriza de la nube.
