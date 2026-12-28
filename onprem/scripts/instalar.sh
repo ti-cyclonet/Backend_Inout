@@ -57,5 +57,5 @@ esac
 echo "Código de esta instalación: ${codigo:-(ver sh scripts/licencia.sh)}"
 echo "  CycloNet lo necesita para emitir la licencia (también la de prueba de 30 días)."
 echo "Siguientes pasos:"
-echo "  1. Instala la licencia que entrega CycloNet:  sh scripts/licencia.sh /ruta/al/archivo.lic"
-echo "  2. Crea la empresa y su administrador:        sh scripts/crear-empresa.sh"
+echo "  1. Envía el código a CycloNet e instala la licencia que te entregue:  sh scripts/licencia.sh /ruta/al/archivo.lic"
+echo "  2. Crea la empresa y su administrador:  sh scripts/crear-empresa.sh"

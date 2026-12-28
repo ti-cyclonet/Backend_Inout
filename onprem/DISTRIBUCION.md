@@ -6,7 +6,7 @@ a cada cliente. Las instrucciones para instalar en el servidor del cliente está
 
 ```
  tag onprem-v1.2.0 ──▶ GitHub Actions ──▶ S3 privado ──▶ Authoriza (nube) ──▶ técnico / cliente
- (Backend_Inout)      empaquetar.sh       inout/1.2.0/…   «Descargar instalador»   enlace 24–48 h + .lic
+ (Backend_Inout)      empaquetar.sh       inout/1.2.0/…   «Instalador y licencia»  enlace 24–48 h; luego .lic
                       + firma Ed25519     versiones.json  (contrato activo y al día)
 ```
 
@@ -14,11 +14,13 @@ a cada cliente. Las instrucciones para instalar en el servidor del cliente está
    mano del workflow) arma el paquete en Linux. Lo firma con la llave de las
    licencias y lo sube a un bucket S3 **privado**.
 2. **Entregar.** En Authoriza, en un contrato de InOut **activo y sin facturas
-   en mora ni vencidas**, la opción **Descargar instalador** genera:
+   en mora ni vencidas**, la opción **Instalador y licencia** entrega en dos pasos:
    - un enlace firmado de S3 que vence en 24–48 horas;
-   - el archivo `.lic` del contrato.
+   - cuando el cliente ya instaló y envía el código de su servidor, el archivo
+     `.lic` del contrato, que solo sirve en ese servidor.
 
-   Cada entrega queda registrada: quién la pidió, qué versión, cuándo y con qué licencia.
+   Cada entrega queda registrada: quién la pidió, qué versión, cuándo y, si
+   se emitió, con qué licencia y para qué servidor.
 3. **Instalar.** `instalar.sh` y `actualizar.sh --archivo` verifican la firma de
    las imágenes antes de cargarlas. `verificar-paquete.sh` comprueba el `.tar.gz`
    completo antes de descomprimirlo.
@@ -288,19 +290,25 @@ existe en S3, se detiene sin tocar nada: los números de versión no se reutiliz
 ## Entregar a un cliente
 
 Authoriza → **Contratos** → ver el contrato (de InOut, **activo**) → botón
-**Descargar instalador**:
+**Instalador y licencia**:
 - Si el contrato tiene facturas en mora o vencidas, o no está activo, lo dice y
   no da el enlace.
-- Si puede entregarse: eliges la versión (por defecto la última) y hasta cuándo
-  vale la licencia (sugiere el fin del último periodo pagado). Se descarga el
-  `.lic` y aparece el enlace del paquete, que vence en `ONPREM_INSTALLERS_URL_HOURS`
-  horas, junto con su SHA-256.
+- **Paso 1, Solo el instalador:** eliges la versión (por defecto la última) y
+  aparece el enlace del paquete, que vence en `ONPREM_INSTALLERS_URL_HOURS` horas,
+  junto con su SHA-256. Al terminar `instalar.sh`, el cliente ve el código de su
+  instalación y te lo envía.
+- **Paso 2, Emitir licencia:** escribes ese código y hasta cuándo vale la licencia
+  (sugiere el fin del último periodo pagado). Se descarga el `.lic`, que solo
+  funciona en ese servidor. El contrato recuerda el código para las renovaciones.
+- **Cambio de servidor:** si escribes un código distinto, pide confirmarlo. La
+  licencia anterior no se puede anular a distancia: sigue funcionando en el
+  servidor viejo hasta que venza.
 - La entrega queda en la tabla `onprem_installer_downloads`. Las últimas
   entregas se ven en el mismo diálogo.
 
 Para la API (solo `adminAuthoriza`):
-- `GET /api/onprem-licenses/installer/:contractId` devuelve el estado, las versiones y el historial.
-- `POST /api/onprem-licenses/installer/:contractId {validUntil, version?}` devuelve el enlace y la licencia.
+- `GET /api/onprem-licenses/installer/:contractId` devuelve el estado, el código autorizado, las versiones y el historial.
+- `POST /api/onprem-licenses/installer/:contractId {version?}` devuelve solo el enlace; con `{validUntil, installationCode?, changeInstallation?}` también la licencia.
 
 ## Verificar en el sitio
 

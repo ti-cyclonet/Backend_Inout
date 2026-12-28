@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { assertCustomerScope } from './customer-scope';
 import { assertKitchenScope } from './kitchen-scope';
 
 @Injectable()
@@ -18,6 +19,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(req: any, payload: any) {
     // El rol de cocina solo usa la pantalla de preparación
     assertKitchenScope(payload.role || payload.rol, req?.method, req?.originalUrl || req?.url);
+    // El cliente de la tienda no usa la aplicación
+    assertCustomerScope(payload.role || payload.rol, req?.originalUrl || req?.url);
     // tenantId = dueño del contrato (lo emite Authoriza). NO usar contractId como
     // fallback (es otro namespace y contamina el scope de inventario).
     const tenantId = payload.tenantId || null;
