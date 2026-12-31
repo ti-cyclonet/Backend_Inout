@@ -1,4 +1,5 @@
 import { MagentaPartsModule } from './magenta-parts/magenta-parts.module';
+import { EcosystemMetricsModule } from './ecosystem-metrics/ecosystem-metrics.module';
 import { WithholdingsModule } from './withholdings/withholdings.module';
 import { WithholdingConcept } from './withholdings/entities/withholding-concept.entity';
 import { PriceListsModule } from './price-lists/price-lists.module';
@@ -141,6 +142,7 @@ import { CashModule } from './cash/cash.module';
     OnpremLicenseModule,
     // Repuestos para los técnicos de Magenta
     MagentaPartsModule,
+    EcosystemMetricsModule,
     TenantBrandingModule,
     BusinessModulesModule,
     DiningModule,
